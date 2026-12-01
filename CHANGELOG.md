@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/rpvsilva/dotagents/compare/v1.0.0...v1.1.0) (2026-12-01)
+
+
+### Features
+
+* **remote:** find the cluster's warm pool, so setup no longer asks for it ([#609](https://github.com/rpvsilva/dotagents/issues/609)) ([d6a5cec](https://github.com/rpvsilva/dotagents/commit/d6a5cecba409bb7f6ee076172b394e43621afe5b))
+
+
+### Chores
+
+* **ci:** update github actions to v3.4.0 ([#612](https://github.com/rpvsilva/dotagents/issues/612)) ([baa46a3](https://github.com/rpvsilva/dotagents/commit/baa46a32b5e253874b1e09442483e7c57c58f5eb))
+
 ## 1.0.0 (2026-11-26)
 
 
