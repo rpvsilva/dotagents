@@ -12,7 +12,7 @@ shift || true
 target="" dry=0 picked=""
 for a in "$@"; do
   case "$a" in
-    all | shared | claude | codex | cursor)
+    all | shared | claude | codex | cursor | pi)
       [ -z "$target" ] || { echo "usage: $0 <install|uninstall> [the script's arguments, one tool word at most]" >&2; exit 1; }
       target="$a"
       ;;
@@ -24,7 +24,7 @@ done
 target="${target:-all}"
 # How many tool sections the run prints, for the progress bar.
 case "$mode:$target" in
-  *:all) total=4 ;;
+  *:all) total=5 ;;
   install:shared) total=1 ;;
   install:*) total=2 ;;
   *) total=1 ;;
@@ -117,7 +117,7 @@ line() {
       steps=$((steps + 1))
       return
       ;;
-    shared | claude | codex | cursor)
+    shared | claude | codex | cursor | pi)
       end_section
       section="$l"
       draw

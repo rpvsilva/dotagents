@@ -202,7 +202,7 @@ while read -r bad; do fail "$bad"; done < <({
     }
   }' | sort)
 for n in $part_names $(jq -r 'keys[]' groups.json | tr -d '\r'); do
-  case "$n" in all | shared | claude | codex | cursor) fail "$n: a part or group named as an install.sh tool word" ;; esac
+  case "$n" in all | shared | claude | codex | cursor | pi) fail "$n: a part or group named as an install.sh tool word" ;; esac
 done
 
 # Skills read Settings through ~/.agents/bin/settings, never from a notes file: a skill or brief line naming a
