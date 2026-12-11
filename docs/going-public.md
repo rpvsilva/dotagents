@@ -62,7 +62,7 @@ Do the steps in this order. Run each command from a checkout of the repo with `g
    ```sh
    gh api -X PUT repos/rpvsilva/dotagents/private-vulnerability-reporting
    ```
-6. **Protect `main`.** Run it only after step 4: rulesets need a public repo on a free plan. Run it again to update the ruleset.
+6. **Protect `main`.** Run it only after step 4: rulesets need a public repo on a free plan. It also applies the Actions policy `agent-pr-gate`, which lets the gate workflow run on `pull_request_target`: GitHub blocks that event in a public repo without one. Run it again to update both.
    ```sh
    scripts/protect-main.sh rpvsilva/dotagents
    ```

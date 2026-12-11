@@ -5,6 +5,8 @@
 # That is why pull_request_review is safe here: it runs this file from the PR, so a PR could fake
 # its own status, but the status decides nothing. PR events run from the default branch.
 # Never check out or run PR code in this workflow.
+# GitHub blocks pull_request_target in a public repo unless an Actions policy allows it: scripts/protect-main.sh
+# applies the policy `agent-pr-gate`, which allows exactly the events below for this file. Change both together.
 # PRs into main only: merge-pr.sh judges only those, so other PRs would spend runners for nothing.
 # Billing rounds each job up to a minute, so this runs as rarely as possible: when a PR into main becomes
 # ready (opened ready, reopened, or marked ready) and on a review, never on a push or an edit, and never for a
