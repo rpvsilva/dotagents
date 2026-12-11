@@ -29,9 +29,12 @@ ruleset="$(jq -n '{
       dismiss_stale_reviews_on_push: true,
       require_last_push_approval: false,
       required_review_thread_resolution: false,
+      require_extra_approval_for_unattributed_changes: true,
+      required_reviewers: [],
       allowed_merge_methods: ["squash", "merge"]}},
     {type: "required_status_checks", parameters: {
       strict_required_status_checks_policy: false,
+      do_not_enforce_on_create: false,
       required_status_checks: [{context: "lint"}, {context: "test"}, {context: "secrets"}]}}
   ]}')"
 

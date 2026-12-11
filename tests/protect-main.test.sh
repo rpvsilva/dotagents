@@ -51,6 +51,7 @@ pr='.rules[] | select(.type == "pull_request") | .parameters'
 [ "$(jq -r "$pr | .require_code_owner_review" "$body")" = true ] || fail "json: code owner review is off"
 [ "$(jq -r "$pr | .required_approving_review_count" "$body")" = 0 ] || fail "json: approving review count is not 0"
 [ "$(jq -r "$pr | .dismiss_stale_reviews_on_push" "$body")" = true ] || fail "json: stale reviews are not dismissed on push"
+[ "$(jq -r "$pr | .require_extra_approval_for_unattributed_changes" "$body")" = true ] || fail "json: unattributed changes need no extra approval"
 [ "$(jq -r "$pr | .allowed_merge_methods | join(\",\")" "$body")" = "squash,merge" ] || fail "json: merge methods are not squash and merge"
 
 # The Actions policy: created, aimed at the gate workflow alone, allowing exactly the events in its on:.
