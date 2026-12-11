@@ -91,6 +91,24 @@ else
   fail "real save: $saved never appeared"
 fi
 
+# A payload with .tool "pi" is measured by Pi's extractor (adapters/pi/telemetry/extract.py) on a Pi session file.
+h="$(home pi)"
+t="$SANDBOX/sessions/2026-12-11T20-40-00-000Z_sess-pi.jsonl"
+cat >"$t" <<'EOF'
+{"type":"session","version":3,"id":"sess-pi","timestamp":"2026-12-11T20:40:00.000Z","cwd":"/w"}
+{"type":"message","timestamp":"2026-12-11T20:40:01.000Z","message":{"role":"user","content":"hi"}}
+{"type":"message","timestamp":"2026-12-11T20:40:02.000Z","message":{"role":"assistant","model":"m","usage":{"input":1,"output":1},"content":[{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"ls"}}]}}
+{"type":"message","timestamp":"2026-12-11T20:40:03.000Z","message":{"role":"toolResult","toolCallId":"c1","toolName":"bash","isError":false}}
+EOF
+quiet "$h" "$(payload "$t" | jq '.session_id = "sess-pi" | .tool = "pi"')" "pi save"
+saved="$h/.agents/telemetry/sess-pi.json"
+if wait_for '[ -s "$saved" ]'; then
+  jq -e '.tool == "pi" and .sessionId == "sess-pi" and .spans[0].tools == {"Bash": 1}' "$saved" >/dev/null \
+    || fail "pi save: not Pi's run: $(jq -c '{tool, sessionId}' "$saved")"
+else
+  fail "pi save: $saved never appeared"
+fi
+
 # The real extractor is found from the hook's own place in the repo whether the hook is run through a per-file link
 # (above), through an old folder link, or from the repo itself.
 h="$(home folder folder)"

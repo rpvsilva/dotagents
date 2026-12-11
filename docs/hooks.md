@@ -8,10 +8,10 @@ A **hook** runs at a moment like "before a shell command" or "when the session e
 
 | Hook | Its job | Tools |
 |---|---|---|
-| 🛑 [`guard-merge`](#-guard-merge) | Stops agents from merging, approving or pushing to `main` | Claude Code, Codex, Cursor |
-| 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor |
+| 🛑 [`guard-merge`](#-guard-merge) | Stops agents from merging, approving or pushing to `main` | Claude Code, Codex, Cursor, Pi |
+| 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor, Pi |
 | ✅ [`allow-task-cleanup`](#-allow-task-cleanup) | Approves deleting finished branches and worktrees | Claude Code |
-| 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code |
+| 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code, Pi |
 
 > ⚠️ These are guardrails against mistakes, not a security boundary. You can still run anything yourself.
 
@@ -62,7 +62,7 @@ For anything else it has no opinion, and the tool asks you as usual.
 
 It runs in the background, prints nothing and never fails the session. Turn it off with the `telemetry` skill's `auto_save` Setting ([settings.md](settings.md)).
 
-**Claude Code only:** the other tools have no log extractor.
+**Claude Code and Pi only:** the other tools have no log extractor. Pi's extension runs it when a session ends ([Pi adapter](../adapters/pi/README.md)).
 
 ## ➕ Adding a hook
 

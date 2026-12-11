@@ -20,7 +20,7 @@ Or `metrics <run folder>`: the outcome metrics of one [build-epic](../build-epic
 
 ## Steps
 
-1. **Find the scripts.** Resolve this skill folder's real path (`cd <skill folder> && pwd -P`): it sits in the dotagents repo at `skills/telemetry/`. Beside it are `report.py`, `compare.py`, `analyse.py`, `run_metrics.py`, `compare_runs.py` and `file_missed_targets.py`; the extractor for the tool you are running in is `adapters/<tool>/telemetry/extract.py` from the repo root (`claude` for Claude Code). If your tool has no extractor, say so and stop (for `compare`, only `compare.py` is needed; for `analyse`, only `analyse.py`; for `metrics`, only its script; for `compare-runs`, `compare_runs.py` and `file_missed_targets.py`). Done when the paths you need exist.
+1. **Find the scripts.** Resolve this skill folder's real path (`cd <skill folder> && pwd -P`): it sits in the dotagents repo at `skills/telemetry/`. Beside it are `report.py`, `compare.py`, `analyse.py`, `run_metrics.py`, `compare_runs.py` and `file_missed_targets.py`; the extractor for the tool you are running in is `adapters/<tool>/telemetry/extract.py` from the repo root (`claude` for Claude Code, `pi` for Pi). If your tool has no extractor, say so and stop (for `compare`, only `compare.py` is needed; for `analyse`, only `analyse.py`; for `metrics`, only its script; for `compare-runs`, `compare_runs.py` and `file_missed_targets.py`). Done when the paths you need exist.
 
 2. **Extract the run.** `python3 <extract.py> [--skill <name>] [--session <id>] > <temp>/run.json`. Exit code 2 means there is nothing to measure (the skill never ran, or nothing happened since the last report): relay its message and stop. Done when `run.json` holds the run.
 

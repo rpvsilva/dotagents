@@ -236,7 +236,8 @@ mkdir -p "$home/.pi/agent"
 echo "my pi instructions" >"$home/.pi/agent/AGENTS.md"
 echo '{"mcpServers": {"mine": {"command": "x"}}}' >"$home/.pi/agent/mcp.json"
 install "$home" pi
-for f in AGENTS.md extensions/agent-identity.ts extensions/guard-merge.ts extensions/guard-secrets.ts agents/pr-reviewer.md; do
+for f in AGENTS.md extensions/agent-identity.ts extensions/guard-merge.ts extensions/guard-secrets.ts extensions/telemetry-save.ts \
+  agents/pr-reviewer.md; do
   [ -L "$home/.pi/agent/$f" ] || fail "install pi did not link ~/.pi/agent/$f"
 done
 uninstall "$home" pi to-epic >/dev/null || fail "uninstall pi to-epic exited non-zero"

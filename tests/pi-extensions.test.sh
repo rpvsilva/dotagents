@@ -92,6 +92,28 @@ check adapters/pi/global/agent-identity.ts \
   "$P	bash	{\"command\": \"echo gh pr review\"}" "allow" \
   "$P	read	{\"path\": \"x\"}" "allow"
 
+# telemetry-save: on session_shutdown it hands the hook the session as SessionEnd JSON with .tool "pi"; a session with
+# no file runs nothing. A stub hook records what it got.
+cat >"$SANDBOX/shutdown.mjs" <<'EOF'
+const ext = (await import(process.argv[2])).default;
+const handlers = {};
+ext({ on: (event, fn) => { handlers[event] = fn; } });
+const file = process.argv[3] || undefined;
+await handlers.session_shutdown({ type: "session_shutdown" },
+  { cwd: "/w", sessionManager: { getSessionFile: () => file, getSessionId: () => "sid" } });
+EOF
+rm "$home/.agents/hooks/telemetry-save.sh"
+printf '#!/usr/bin/env bash\ncat >"%s"\n' "$SANDBOX/telemetry.got" >"$home/.agents/hooks/telemetry-save.sh"
+chmod +x "$home/.agents/hooks/telemetry-save.sh"
+HOME="$home" node ${node_args[@]+"${node_args[@]}"} --no-warnings "$SANDBOX/shutdown.mjs" \
+  "$REPO/adapters/pi/hooks/telemetry-save.ts" "" || fail "telemetry-save: node failed with no session file"
+[ ! -e "$SANDBOX/telemetry.got" ] || fail "telemetry-save: ran the hook for a session with no file"
+HOME="$home" node ${node_args[@]+"${node_args[@]}"} --no-warnings "$SANDBOX/shutdown.mjs" \
+  "$REPO/adapters/pi/hooks/telemetry-save.ts" "/s/x_sid.jsonl" || fail "telemetry-save: node failed"
+jq -e '. == {transcript_path: "/s/x_sid.jsonl", session_id: "sid", cwd: "/w", tool: "pi"}' "$SANDBOX/telemetry.got" >/dev/null 2>&1 \
+  || fail "telemetry-save: the hook got $(cat "$SANDBOX/telemetry.got" 2>/dev/null)"
+rm "$home/.agents/hooks/telemetry-save.sh"
+
 # A hook script that is missing blocks nothing, as in Claude Code.
 rm "$home/.agents/hooks/guard-secrets.sh"
 check adapters/pi/hooks/guard-secrets.ts "$P	bash	{\"command\": \"cat secrets/token.txt\"}" "allow"
