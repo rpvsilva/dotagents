@@ -212,5 +212,22 @@ uninstall "$home" claude personal >/dev/null
 jq -e '.attribution == {"commit": "Assisted-by: me"}' "$home/.claude/settings.json" >/dev/null ||
   fail "uninstall personal did not keep the user's commit byline alone: $(cat "$home/.claude/settings.json")"
 
+# Pi: removing the remote group from Pi drops remote-subagents' two links and the intercom setting, and keeps the user's own config key.
+home="$SANDBOX/pi"
+mkdir -p "$home/.pi/agent/extensions/subagent"
+echo '{"asyncByDefault": true}' >"$home/.pi/agent/extensions/subagent/config.json"
+install "$home" pi remote
+uninstall "$home" pi remote >"$SANDBOX/pi.out" || fail "uninstall pi remote exited non-zero: $(cat "$SANDBOX/pi.out")"
+[ ! -L "$home/.pi/agent/agents/remote-runner.md" ] && [ ! -L "$home/.agents/bin/pi-remote-runner" ] ||
+  fail "uninstall pi remote kept a Pi link"
+jq -e '. == {"asyncByDefault": true}' "$home/.pi/agent/extensions/subagent/config.json" >/dev/null ||
+  fail "pi-subagents config not back to the user's own: $(cat "$home/.pi/agent/extensions/subagent/config.json")"
+[ -L "$home/.agents/skills/remote-subagents" ] || fail "uninstall pi remote removed the shared skill"
+install "$home" pi remote
+uninstall "$home" all >/dev/null || fail "uninstall all after install pi exited non-zero"
+[ -z "$(ours "$home")" ] || fail "uninstall all left Pi links: $(ours "$home")"
+jq -e '. == {"asyncByDefault": true}' "$home/.pi/agent/extensions/subagent/config.json" >/dev/null ||
+  fail "uninstall all: pi-subagents config not back to the user's own"
+
 [ "$fails" -eq 0 ] || { echo "uninstall.test.sh: $fails failure(s)"; exit 1; }
 echo "uninstall.test.sh: ok"

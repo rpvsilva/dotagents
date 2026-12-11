@@ -76,6 +76,20 @@ assert_hooks() {
   [ ! -e "$home/.codex" ] || touch "$SANDBOX/claude-touched-codex"
   run "$home" codex >"$SANDBOX/codex.out"
   run "$home" cursor >"$SANDBOX/cursor.out"
+  run "$home" pi >"$SANDBOX/pi-skip.out"
+  # pi: a home with Pi and pi-subagents, whose config keeps a key of its own; installed twice. nopkg: Pi without
+  # pi-subagents.
+  home="$SANDBOX/pi"
+  mkdir -p "$home/.pi/agent/extensions/subagent"
+  echo '{"packages": ["npm:pi-subagents@0.90.0"]}' >"$home/.pi/agent/settings.json"
+  echo '{"asyncByDefault": true}' >"$home/.pi/agent/extensions/subagent/config.json"
+  run "$home" pi remote >"$SANDBOX/pi.out"
+  snapshot "$home" >"$SANDBOX/pi.links"
+  run "$home" pi remote >"$SANDBOX/pi2.out"
+  home="$SANDBOX/pi-nopkg"
+  mkdir -p "$home/.pi/agent"
+  run "$home" pi remote >"$SANDBOX/pi-nopkg.out"
+  run "$home" pi pr-loop >"$SANDBOX/pi-noremote.out"
   home="$SANDBOX/shared"
   mkdir -p "$home"
   run "$home" shared >"$SANDBOX/shared.out"
@@ -222,6 +236,7 @@ out="$(run "$home")"
 [ "$before" = "$(snapshot "$home")" ] || fail "second run changed the links"
 if grep -q "backed up" <<<"$out"; then fail "second run backed something up"; fi
 for t in shared claude codex cursor; do grep -qx "$t" <<<"$out" || fail "install.sh with no target did not install $t"; done
+grep -q "^pi: ~/.pi/agent not found, skipping" <<<"$out" || fail "install.sh with no target did not try pi"
 
 # Hook and settings snippets are merged into each tool's config, next to what is already there, and the second run
 # doubles none of them.
@@ -287,6 +302,22 @@ assert_link "$home/.claude/skills/agent-flow" "$REPO/adapters/claude/mods/agent-
 [ ! -e "$SANDBOX/claude-touched-codex" ] || fail "install.sh claude touched ~/.codex"
 grep -q "skipping" "$SANDBOX/codex.out" || fail "codex without ~/.codex did not skip"
 grep -q "skipping" "$SANDBOX/cursor.out" || fail "cursor without ~/.cursor did not skip"
+grep -q "skipping" "$SANDBOX/pi-skip.out" || fail "pi without ~/.pi/agent did not skip"
+
+# pi: remote-subagents' profile and runner linked, the intercom setting merged beside the user's key, and a second run
+# changes nothing.
+home="$SANDBOX/pi"
+assert_link "$home/.pi/agent/agents/remote-runner.md" "$REPO/adapters/pi/remote-subagents/remote-runner.md"
+assert_link "$home/.agents/bin/pi-remote-runner" "$REPO/adapters/pi/remote-subagents/remote-runner.sh"
+[ -x "$home/.agents/bin/pi-remote-runner" ] || fail "pi-remote-runner is not executable"
+jq -e '. == {"asyncByDefault": true, "intercomBridge": {"mode": "fork-only"}}' \
+  "$home/.pi/agent/extensions/subagent/config.json" >/dev/null ||
+  fail "pi-subagents config: $(cat "$home/.pi/agent/extensions/subagent/config.json")"
+[ "$(cat "$SANDBOX/pi.links")" = "$(snapshot "$home")" ] || fail "install.sh pi: the second run changed the links"
+if grep -q "backed up\|pi install" "$SANDBOX/pi2.out"; then fail "install.sh pi, second run: $(cat "$SANDBOX/pi2.out")"; fi
+[ ! -e "$home/.claude" ] && [ ! -e "$home/.codex" ] || fail "install.sh pi touched another tool's folder"
+grep -q "pi install npm:pi-subagents" "$SANDBOX/pi-nopkg.out" || fail "install.sh pi without pi-subagents gave no hint"
+if grep -q "pi install" "$SANDBOX/pi-noremote.out"; then fail "install.sh pi pr-loop hinted pi-subagents"; fi
 
 # shared: ~/.agents only, no tool's folder.
 home="$SANDBOX/shared"

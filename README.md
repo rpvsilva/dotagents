@@ -163,7 +163,7 @@ git clone https://github.com/rpvsilva/dotagents.git && cd dotagents
 
 That installs every public group for every tool and leaves out `personal`. To install a release instead of the latest `main`, clone its tag (`git clone --branch v1.2.0 --depth 1 ...`); `./install.sh --version` prints the version you run. See [Releases](docs/releases.md). A bare `./install.sh` installs everything, including the maintainer's `personal` example (their global instructions, guardrails and plugins).
 
-`install.sh [tool] [<group>|<part>...]` and `uninstall.sh [--dry-run] [--purge] [tool] [<group>|<part>...]` take their words in any order: at most one tool word and any groups or parts (`scripts/parts.sh list`). `install.sh` takes the tool words `all`, `shared`, `claude`, `codex` and `cursor`; `uninstall.sh` takes `all`, `claude`, `codex` and `cursor`, not `shared` (the shared `~/.agents` links go only with `all`). A second tool word or an unknown word prints the usage and exits 1.
+`install.sh [tool] [<group>|<part>...]` and `uninstall.sh [--dry-run] [--purge] [tool] [<group>|<part>...]` take their words in any order: at most one tool word and any groups or parts (`scripts/parts.sh list`). `install.sh` takes the tool words `all`, `shared`, `claude`, `codex`, `cursor` and `pi`; `uninstall.sh` takes `all`, `claude`, `codex`, `cursor` and `pi`, not `shared` (the shared `~/.agents` links go only with `all`). A second tool word or an unknown word prints the usage and exits 1.
 
 - To install one feature only, name it: `./install.sh remote`, or for Claude Code only, `./install.sh claude pr-loop`.
 - A selection brings core and every part it requires. An optional need comes only when you name it too.
@@ -174,7 +174,7 @@ That installs every public group for every tool and leaves out `personal`. To in
 - Re-run `install.sh` after adding a skill, moving the repo or a `git pull`: a pull brings new links and tools (such as gum) that only `install.sh` sets up. Running it twice is safe.
 - On a terminal, `install.sh` and `uninstall.sh` show a live view: a spinner and progress bar per tool, then a summary. `DOTAGENTS_PLAIN=1` prints every line instead.
 - Anything it replaces is moved to `~/.dotagents-backup/` first.
-- Codex and Cursor are skipped when `~/.codex` or `~/.cursor` doesn't exist.
+- Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist. Pi gets only remote-subagents' pieces for now ([adapters/pi/README.md](adapters/pi/README.md)).
 - To remove it all, run `uninstall.sh` (`--dry-run` first to see the plan). See [Uninstall](docs/how-it-works.md#uninstall).
 
 What gets linked where: [docs/how-it-works.md](docs/how-it-works.md).

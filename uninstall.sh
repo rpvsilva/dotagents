@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Undoes install.sh: removes what it linked or merged, and touches nothing else.
-# Usage: ./uninstall.sh [--dry-run] [--purge] [all|claude|codex|cursor] [<group>|<part>...]   (default: all tools, every part)
+# Usage: ./uninstall.sh [--dry-run] [--purge] [all|claude|codex|cursor|pi] [<group>|<part>...]   (default: all tools, every part)
 # Words come in any order, as in install.sh: a tool word picks the tools, every other word a group or part
 # (scripts/parts.sh list, groups.json).
 #   - Links: removes every link in the folders install.sh fills that points into this repo (or, for Claude skills, into
@@ -23,7 +23,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: $0 [--dry-run] [--purge] [all|claude|codex|cursor] [<group>|<part>...]"; exit 1; }
+usage() { echo "usage: $0 [--dry-run] [--purge] [all|claude|codex|cursor|pi] [<group>|<part>...]"; exit 1; }
 
 # One tool word at most: a second would silently win over the first.
 dry=0 purge=0 target="" words=()
@@ -31,7 +31,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) dry=1 ;;
     --purge) purge=1 ;;
-    all | claude | codex | cursor) [ -z "$target" ] || usage; target="$arg" ;;
+    all | claude | codex | cursor | pi) [ -z "$target" ] || usage; target="$arg" ;;
     -*) usage ;;
     *) words+=("$arg") ;;
   esac
@@ -292,6 +292,17 @@ uninstall_cursor() {
     'reduce $n[] as $k (.; del(.mcpServers[$k])) | if .mcpServers == {} then del(.mcpServers) else . end' "$file")"
 }
 
+# install.sh's Pi links and the intercom setting it merged into pi-subagents' config (whose other keys stay).
+uninstall_pi() {
+  [ -d "$HOME/.pi/agent" ] || { echo "pi: ~/.pi/agent not found, skipping"; return; }
+  echo "pi"
+  gone remote-subagents || return 0
+  unlink_ours "$HOME/.pi/agent/agents/remote-runner.md"
+  unlink_ours "$HOME/.agents/bin/pi-remote-runner"
+  unmerge --scalars "$HOME/.pi/agent/extensions/subagent/config.json" '[]' \
+    "$REPO/adapters/pi/remote-subagents/subagent-config.json"
+}
+
 # The gum scripts/remote-gum.sh downloaded for the remote part: a real file in ~/.agents/bin, which only dotagents
 # writes. A gum from brew stays.
 drop_gum() {
@@ -331,7 +342,8 @@ case "$target" in
   claude) uninstall_claude ;;
   codex) uninstall_codex ;;
   cursor) uninstall_cursor ;;
-  all) uninstall_claude; uninstall_codex; uninstall_cursor; uninstall_shared ;;
+  pi) uninstall_pi ;;
+  all) uninstall_claude; uninstall_codex; uninstall_cursor; uninstall_pi; uninstall_shared ;;
 esac
 
 [ "$purge" -eq 0 ] || { [ "$target" = all ] && [ ${#words[@]} -eq 0 ]; } ||

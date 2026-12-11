@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Symlink this repo into each AI tool's config folders.
-# Usage: ./install.sh [all|shared|claude|codex|cursor] [<group>|<part>...]   (default: all tools, every part)
+# Usage: ./install.sh [all|shared|claude|codex|cursor|pi] [<group>|<part>...]   (default: all tools, every part)
 #        ./install.sh --version   (this checkout's release, from VERSION; see docs/releases.md)
 # Words come in any order: a tool word picks the tools, every other word a group or part (scripts/parts.sh list,
 # groups.json). A selection installs those parts, core and every part they require, and nothing else; installs add up.
@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: $0 [all|shared|claude|codex|cursor] [<group>|<part>...] | --version"; exit 1; }
+usage() { echo "usage: $0 [all|shared|claude|codex|cursor|pi] [<group>|<part>...] | --version"; exit 1; }
 
 # The release this checkout is: VERSION, plus +<short sha> when HEAD is not that release's tag v<VERSION> (commits past
 # it, or no release yet: 0.0.0). A copy without git, such as a release's source archive, prints VERSION alone.
@@ -30,7 +30,7 @@ fi
 target="" words=()
 for w in "$@"; do
   case "$w" in
-    all | shared | claude | codex | cursor) [ -z "$target" ] || usage; target="$w" ;;
+    all | shared | claude | codex | cursor | pi) [ -z "$target" ] || usage; target="$w" ;;
     *) words+=("$w") ;;
   esac
 done
@@ -228,12 +228,30 @@ install_cursor() {
   if has mcp; then mcp cursor; fi
 }
 
+# Pi gets only remote-subagents for now: pi-subagents (an npm package for Pi) starts each remote run as a background
+# subagent through the remote-runner profile, since Pi's bash tool cannot run a command in the background
+# (adapters/pi/README.md). Skills reach Pi through ~/.agents/skills, which it reads itself.
+install_pi() {
+  [ -d "$HOME/.pi/agent" ] || { echo "pi: ~/.pi/agent not found, skipping"; return; }
+  echo "pi"
+  has remote-subagents || return 0
+  local a="$REPO/adapters/pi/remote-subagents"
+  link "$a/remote-runner.md" "$HOME/.pi/agent/agents/remote-runner.md"
+  link "$a/remote-runner.sh" "$HOME/.agents/bin/pi-remote-runner"
+  "$REPO/scripts/merge-json.sh" "$a/subagent-config.json" "$HOME/.pi/agent/extensions/subagent/config.json" "$BACKUP" ||
+    failed=1
+  jq -e 'any(.packages[]?; (if type == "object" then .source else . end) | tostring | startswith("npm:pi-subagents"))' \
+    "$HOME/.pi/agent/settings.json" >/dev/null 2>&1 ||
+    echo "  pi: remote runs need pi-subagents: pi install npm:pi-subagents@0.90.0"
+}
+
 case "$target" in
   shared) install_shared ;;
   claude) install_shared; install_claude ;;
   codex)  install_shared; install_codex ;;
   cursor) install_shared; install_cursor ;;
-  all)    install_shared; install_claude; install_codex; install_cursor ;;
+  pi)     install_shared; install_pi ;;
+  all)    install_shared; install_claude; install_codex; install_cursor; install_pi ;;
 esac
 
 [ "$failed" -eq 0 ] || { echo "some config snippets, plugins or MCP servers were not installed, see above"; exit 1; }

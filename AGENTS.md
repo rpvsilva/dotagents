@@ -36,7 +36,7 @@ Every skill, subagent, mod, hook and folder part (`remote`, `mcp`, `global`) is 
 - A need is `required` when the part calls it and cannot work without it, `optional` when it works without it (e.g. falls back to local runs when remote is off). Declare every other part it links to (a relative link into `skills/<skill>/` or to any file or folder another part ships, as `scripts/parts.sh files` lists them), calls (`~/.agents/skills/<x>`, `~/.agents/bin/remote-agent`, `.agents/hooks/<x>`) or starts by name (a subagent in backticks); `tests/repo.test.sh` fails on an undeclared one.
 - **Core** is never declared: `skills/_shared`, the `configure` skill, `~/.agents/bin/settings` and the hooks library (`scripts/hooks/lib.sh`, `secret-patterns.txt`) come with every group; `scripts/parts.sh files _shared` lists those files, and `tests/repo.test.sh` fails on a core part named as a need.
 - A part's need on its own subagents, or a subagent's on its own skill, is implicit.
-- No part or group is named `all`, `shared`, `claude`, `codex` or `cursor`: `install.sh` reserves those words.
+- No part or group is named `all`, `shared`, `claude`, `codex`, `cursor` or `pi`: `install.sh` reserves those words.
 
 ### Add a subagent
 
