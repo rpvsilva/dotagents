@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Saves a Claude Code session's whole run as ~/.agents/telemetry/<session id>.json when the session ends (SessionEnd
-# hook), unless the telemetry Setting auto_save is false. A session that ends again overwrites its file.
-# Input: the hook's JSON on stdin, with .transcript_path (the session's .jsonl), .session_id and .cwd.
+# Saves a Claude Code or Pi session's whole run as ~/.agents/telemetry/<session id>.json when the session ends
+# (Claude's SessionEnd hook; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts), unless the telemetry
+# Setting auto_save is false. A session that ends again overwrites its file.
+# Input: the hook's JSON on stdin, with .transcript_path (the session's .jsonl), .session_id and .cwd, and .tool:
+# "pi" picks adapters/pi/telemetry/extract.py, anything else (Claude Code sends none) the Claude extractor.
 # The file is named after .session_id when it is a safe name (only A-Z a-z 0-9 . _ -, no ".."), else after the
 # transcript's name: a native Windows path (C:\...\<id>.jsonl) may not split on "/". Neither safe: nothing is saved.
 # The save runs detached in the background, so the hook returns at once: session-end hooks get little time.
@@ -15,6 +17,7 @@ input="$(cat)"
 transcript="$(jq -r '.transcript_path // empty' <<<"$input" 2>/dev/null)" || exit 0
 session_id="$(jq -r '.session_id | strings' <<<"$input" 2>/dev/null)" || exit 0
 cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)" || exit 0
+tool="$(jq -r '.tool | strings' <<<"$input" 2>/dev/null)" || exit 0
 [ -f "$transcript" ] || exit 0
 cwd="${cwd:-$PWD}"
 
@@ -31,7 +34,8 @@ if [ -L "$self" ]; then
   case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
 fi
 here="$(CDPATH='' cd "$(dirname "$self")" 2>/dev/null && pwd -P)" || exit 0
-extract="${TELEMETRY_EXTRACT:-$here/../../adapters/claude/telemetry/extract.py}"
+[ "$tool" = pi ] || tool=claude
+extract="${TELEMETRY_EXTRACT:-$here/../../adapters/$tool/telemetry/extract.py}"
 [ -f "$extract" ] || exit 0
 
 dir="$HOME/.agents/telemetry"

@@ -119,7 +119,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 | `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi |
 | `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude |
-| `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude |
+| `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Pi |
 
 ### 🔌 MCP servers
 

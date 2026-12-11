@@ -60,7 +60,7 @@ Each skill lists the Settings it reads in `skills/<skill>/settings.json`, called
 
 ```json
 {
-  "auto_save": { "kind": "bool", "default": true, "meaning": "Save each Claude Code session's run as JSON in ~/.agents/telemetry/ when the session ends." }
+  "auto_save": { "kind": "bool", "default": true, "meaning": "Save each Claude Code or Pi session's run as JSON in ~/.agents/telemetry/ when the session ends." }
 }
 ```
 

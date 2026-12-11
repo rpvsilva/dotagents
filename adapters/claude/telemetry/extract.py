@@ -504,9 +504,15 @@ def main():
                         help="measure the whole session; earlier telemetry reports become ordinary spans")
     args = parser.parse_args()
     args.session = find_session(args.session, Path(args.cwd).resolve())
-
     entries = load(args.session)
-    pool = load_subagents(args.session)
+    run = measure_run(entries, load_subagents(args.session), args, "claude-code", Path(args.session).stem, claude_versions)
+    json.dump(run, sys.stdout, indent=2)
+
+
+def measure_run(entries, pool, args, tool, session_id, versions):
+    """The run JSON for these entries and the subagent pool, as `main` prints it: args holds skill, whole and cwd;
+    versions(entries) names the tool's versions in the measured window. Exits 2 when there is nothing to measure.
+    The Pi extractor (adapters/pi/telemetry/extract.py) calls it with Pi's entries in this log's shapes."""
     # Results are looked up across the whole session: one can land in the next span.
     done = results([entries] + [log for _, log, _ in pool])
     rules = secret_rules()
@@ -556,10 +562,10 @@ def main():
     window = entries[chosen[0][1]:chosen[-1][2]]
     start = parse_time(spans[0]["start"] if args.skill else next(e["timestamp"] for e in window if e.get("timestamp")))
     end = max(parse_time(s["end"]) for s in spans)
-    json.dump({
+    return {
         "schemaVersion": 6,
-        "tool": "claude-code",
-        "sessionId": Path(args.session).stem,
+        "tool": tool,
+        "sessionId": session_id,
         "skill": args.skill,
         "repo": repo_of(Path(args.cwd).resolve()),
         "date": stamp(start)[:10],
@@ -571,10 +577,10 @@ def main():
         "humanMessages": sum(s["humanMessages"] for s in spans),
         "humanWaitSeconds": sum(s["humanWaitSeconds"] for s in spans),
         "pricingAsOf": pricing.get("asOf") if pricing else None,
-        "claudeVersions": claude_versions(window),
+        "claudeVersions": versions(window),
         "spans": spans,
         "steps": all_steps,
-    }, sys.stdout, indent=2)
+    }
 
 
 if __name__ == "__main__":

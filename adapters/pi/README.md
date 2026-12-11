@@ -5,11 +5,16 @@
 - **Global instructions** (the `global` part): `global/AGENTS.md` is linked to `~/.pi/agent/AGENTS.md`. Pi loads that file in every session.
 - **`global/agent-identity.ts`** (the `global` part): an extension linked into `~/.pi/agent/extensions/`. It blocks a bash call that runs `gh pr review` or `gh auth token`, like Claude's `settings/agent-identity.json` and Codex's `rules/agent-identity.rules`. Pi has no deny list, so this is an extension.
 - **`hooks/<hook>.ts`**: one extension per hook, linked into `~/.pi/agent/extensions/`.
-  - On each `tool_call`, it sends the call to `~/.agents/hooks/<hook>.sh` as Claude Code's hook JSON: `.tool_input.command` for `bash`, the `path` of `read`, `edit`, `write`, `grep`, `find` and `ls` as `.tool_input.file_path`, and `.cwd`.
+  - A guard hook's extension, on each `tool_call`, it sends the call to `~/.agents/hooks/<hook>.sh` as Claude Code's hook JSON: `.tool_input.command` for `bash`, the `path` of `read`, `edit`, `write`, `grep`, `find` and `ls` as `.tool_input.file_path`, and `.cwd`.
   - It blocks the call when the script exits 2, and gives the script's stderr as the reason.
   - `guard-merge` and `guard-secrets` are wired.
   - `allow-task-cleanup` has no Pi twin: it answers Claude Code's approval prompt, and Pi asks for none.
-  - `telemetry-save` has no Pi twin either: it reads Claude Code's transcript format.
+  - `telemetry-save.ts` runs on `session_shutdown` instead: it sends `~/.agents/hooks/telemetry-save.sh` the session file as `.transcript_path`, with `.session_id`, `.cwd` and `.tool` `pi`. A session with no file (`--no-session`) saves nothing.
+- **`telemetry/extract.py`** (the `telemetry` skill): Pi's extractor, with the Claude extractor's options and output. It rewrites a Pi session into Claude's log shapes and measures it with `adapters/claude/telemetry/extract.py`'s code.
+  - A typed `/skill:<name>` starts a span, and so does the model reading a `skills/<name>/SKILL.md`.
+  - Pi's tools take Claude's names (`bash` Bash, `read` Read, `find` Glob, `subagent` Agent, ...), so reports and `analyse.py` read both alike.
+  - Each pi-subagents child session (`<session>/<run id>/run-<n>/session.jsonl`) counts as a subagent of the `subagent` call whose result names its run.
+  - Cost is priced by `skills/telemetry/pricing.json` under the model's bare id; a model with no row shows `unknown`.
 - **`agents/*.md`**: one [pi-subagents](https://github.com/nicobailon/pi-subagents) agent per subagent, linked into `~/.pi/agent/agents/`.
   - Like the other tools' wrappers, each one only points at its brief in `~/.agents/skills/`.
   - It keeps Pi's base prompt, the repo's and the global instructions, and the skills list (`systemPromptMode: append`, `inheritProjectContext`, `inheritGlobalContext`, `inheritSkills`). A pi-subagents agent starts without them otherwise.
