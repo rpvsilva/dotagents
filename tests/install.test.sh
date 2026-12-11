@@ -89,7 +89,16 @@ assert_hooks() {
   home="$SANDBOX/pi-nopkg"
   mkdir -p "$home/.pi/agent"
   run "$home" pi remote >"$SANDBOX/pi-nopkg.out"
-  run "$home" pi pr-loop >"$SANDBOX/pi-noremote.out"
+  run "$home" pi small-tools >"$SANDBOX/pi-noagents.out"
+  # pifull: every part for Pi alone, twice; pisel: only pr-loop.
+  home="$SANDBOX/pifull"
+  mkdir -p "$home/.pi/agent"
+  run "$home" pi >"$SANDBOX/pifull.out"
+  snapshot "$home" >"$SANDBOX/pifull.links"
+  run "$home" pi >"$SANDBOX/pifull2.out"
+  home="$SANDBOX/pisel"
+  mkdir -p "$home/.pi/agent"
+  run "$home" pi pr-loop >"$SANDBOX/pisel.out"
   home="$SANDBOX/shared"
   mkdir -p "$home"
   run "$home" shared >"$SANDBOX/shared.out"
@@ -317,7 +326,26 @@ jq -e '. == {"asyncByDefault": true, "intercomBridge": {"mode": "fork-only"}}' \
 if grep -q "backed up\|pi install" "$SANDBOX/pi2.out"; then fail "install.sh pi, second run: $(cat "$SANDBOX/pi2.out")"; fi
 [ ! -e "$home/.claude" ] && [ ! -e "$home/.codex" ] || fail "install.sh pi touched another tool's folder"
 grep -q "pi install npm:pi-subagents" "$SANDBOX/pi-nopkg.out" || fail "install.sh pi without pi-subagents gave no hint"
-if grep -q "pi install" "$SANDBOX/pi-noremote.out"; then fail "install.sh pi pr-loop hinted pi-subagents"; fi
+if grep -q "pi install" "$SANDBOX/pi-noagents.out"; then fail "install.sh pi small-tools hinted pi-subagents"; fi
+
+# pifull: global/AGENTS.md, the agent-identity guardrail and each hook extension, every agent wrapper, the MCP servers;
+# a second run changes nothing.
+home="$SANDBOX/pifull"
+assert_link "$home/.pi/agent/AGENTS.md" "$REPO/global/AGENTS.md"
+assert_link "$home/.pi/agent/extensions/agent-identity.ts" "$REPO/adapters/pi/global/agent-identity.ts"
+for f in "$REPO"/adapters/pi/hooks/*.ts; do assert_link "$home/.pi/agent/extensions/${f##*/}" "$f"; done
+for f in "$REPO"/adapters/pi/agents/*.md; do assert_link "$home/.pi/agent/agents/${f##*/}" "$f"; done
+for n in $(jq -r '.mcpServers | keys[]' "$REPO/mcp/servers.json"); do
+  jq -e --arg n "$n" '.mcpServers[$n]' "$home/.pi/agent/mcp.json" >/dev/null 2>&1 || fail "install.sh pi: MCP server $n not in ~/.pi/agent/mcp.json"
+done
+[ "$(cat "$SANDBOX/pifull.links")" = "$(snapshot "$home")" ] || fail "install.sh pi (all parts): the second run changed the links"
+if grep -q "backed up" "$SANDBOX/pifull2.out"; then fail "install.sh pi (all parts), second run backed something up"; fi
+# pisel: pr-loop's agents only; no global, hooks or MCP.
+home="$SANDBOX/pisel"
+[ "$(names_in "$home" .pi/agent/agents)" = "pr-fixer pr-reviewer " ] || fail "install.sh pi pr-loop agents: $(names_in "$home" .pi/agent/agents)"
+[ ! -e "$home/.pi/agent/AGENTS.md" ] && [ ! -e "$home/.pi/agent/mcp.json" ] && [ ! -e "$home/.pi/agent/extensions" ] ||
+  fail "install.sh pi pr-loop installed global, MCP or an extension"
+grep -q "pi install npm:pi-subagents" "$SANDBOX/pisel.out" || fail "install.sh pi pr-loop without pi-subagents gave no hint"
 
 # shared: ~/.agents only, no tool's folder.
 home="$SANDBOX/shared"

@@ -2,12 +2,12 @@
 # Installs the MCP servers in a servers file into one tool's user config, filling each ${VAR} from the
 # environment and ~/.config/dotagents/mcp.env (KEY=value lines, sourced; never committed).
 # A server with an unset variable is skipped. Servers the file does not name are left alone.
-# Claude goes through `claude mcp`; Cursor's ~/.cursor/mcp.json is edited per server; Codex's
+# Claude goes through `claude mcp`; Cursor's ~/.cursor/mcp.json and Pi's ~/.pi/agent/mcp.json are edited per server; Codex's
 # ~/.codex/config.toml gets one marked block, rewritten each run. Running it twice changes nothing.
-# Usage: scripts/mcp-servers.sh <claude|codex|cursor> <servers.json> <backup-dir>
+# Usage: scripts/mcp-servers.sh <claude|codex|cursor|pi> <servers.json> <backup-dir>
 set -euo pipefail
 
-usage="usage: mcp-servers.sh <claude|codex|cursor> <servers.json> <backup-dir>"
+usage="usage: mcp-servers.sh <claude|codex|cursor|pi> <servers.json> <backup-dir>"
 tool="${1:?$usage}"
 list="${2:?$usage}"
 backup="${3:?$usage}"
@@ -82,9 +82,9 @@ install_claude() {
   return "$failed"
 }
 
-# Cursor tells stdio from HTTP by the command or url key, so the type key is dropped.
-install_cursor() {
-  local file="$HOME/.cursor/mcp.json" current="{}"
+# Cursor and Pi tell stdio from HTTP by the command or url key, so the type key is dropped. $1: the file.
+install_json() {
+  local file="$1" current="{}"
   [ -s "$file" ] && current="$(cat "$file")"
   jq -e 'type == "object"' >/dev/null 2>&1 <<<"$current" || { echo "  $file: not a JSON object, left as is" >&2; return 1; }
   write "$file" "$(jq --argjson s "$(jq -s . <<<"$ready")" \
@@ -114,7 +114,8 @@ install_codex() {
 
 case "$tool" in
   claude) install_claude ;;
-  cursor) install_cursor ;;
+  cursor) install_json "$HOME/.cursor/mcp.json" ;;
+  pi) install_json "$HOME/.pi/agent/mcp.json" ;;
   codex) install_codex ;;
   *) echo "$usage" >&2; exit 1 ;;
 esac

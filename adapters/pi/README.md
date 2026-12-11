@@ -1,20 +1,32 @@
 # Pi adapter
 
-Pi reads skills from `~/.agents/skills` itself. This adapter holds only what `remote-subagents` needs on Pi. Its other pieces (global instructions, subagent wrappers, hooks) are not wired yet.
+`install.sh pi` links these into `~/.pi/agent/`, and skips Pi when that folder is missing. Pi reads skills from `~/.agents/skills` itself, so skills need nothing here.
 
-Pi's bash tool cannot run a command in the background, so a Pi session could run only one remote run at a time. [pi-subagents](https://github.com/nicobailon/pi-subagents), an npm package for Pi, can start a subagent that is an external command instead of a model. Install it with `pi install npm:pi-subagents@0.90.0`. `install.sh pi` prints that line when it is missing.
+- **Global instructions** (the `global` part): `global/AGENTS.md` is linked to `~/.pi/agent/AGENTS.md`. Pi loads that file in every session.
+- **`global/agent-identity.ts`** (the `global` part): an extension linked into `~/.pi/agent/extensions/`. It blocks a bash call that runs `gh pr review` or `gh auth token`, like Claude's `settings/agent-identity.json` and Codex's `rules/agent-identity.rules`. Pi has no deny list, so this is an extension.
+- **`hooks/<hook>.ts`**: one extension per hook, linked into `~/.pi/agent/extensions/`.
+  - On each `tool_call`, it sends the call to `~/.agents/hooks/<hook>.sh` as Claude Code's hook JSON: `.tool_input.command` for `bash`, the `path` of `read`, `edit`, `write`, `grep`, `find` and `ls` as `.tool_input.file_path`, and `.cwd`.
+  - It blocks the call when the script exits 2, and gives the script's stderr as the reason.
+  - `guard-merge` and `guard-secrets` are wired.
+  - `allow-task-cleanup` has no Pi twin: it answers Claude Code's approval prompt, and Pi asks for none.
+  - `telemetry-save` has no Pi twin either: it reads Claude Code's transcript format.
+- **`agents/*.md`**: one [pi-subagents](https://github.com/nicobailon/pi-subagents) agent per subagent, linked into `~/.pi/agent/agents/`.
+  - Like the other tools' wrappers, each one only points at its brief in `~/.agents/skills/`.
+  - It keeps Pi's base prompt, the repo's and the global instructions, and the skills list (`systemPromptMode: append`, `inheritProjectContext`, `inheritGlobalContext`, `inheritSkills`). A pi-subagents agent starts without them otherwise.
+  - It drops `subagent`, and `edit` for the read-only reviewers and mappers (`excludeTools`), as the Claude wrappers' `disallowedTools` do.
+  - It sets `acceptance` to `none`, since the brief says what the agent returns.
+  - It sets no `model`, so a local run uses the session's model, and a remote run under the `pi` harness uses `remote.model`.
+- **MCP servers** (the `mcp` part): `install.sh` writes `mcp/servers.json` into `~/.pi/agent/mcp.json`, next to the servers already there, with each `${VAR}` filled from `~/.config/dotagents/mcp.env`. Check them with `pi mcp list`.
+- **`remote-subagents/`** (the `remote-subagents` skill): Pi's bash tool cannot run a command in the background, so a Pi session would run only one remote run at a time. This folder lets pi-subagents start each remote run as a background subagent instead.
+  - `remote-runner.md` is linked to `~/.pi/agent/agents/remote-runner.md`. It is a pi-subagents agent (`runner.type: external-cli`, async) that runs `~/.agents/bin/pi-remote-runner` with the task on stdin, in the subagent call's cwd.
+  - `remote-runner.sh` is linked to `~/.agents/bin/pi-remote-runner`. It reads `remote-agent-args: {"name": ..., "agent": ..., "attach": [...]}` from the task's first line and sends the rest to `remote-agent` as the brief. Its output is the run's `result.json`. It exits 0 when the run applied a patch or had no changes, else with `remote-agent`'s own code. Its header comment holds the full contract.
+  - `subagent-config.json` is merged into `~/.pi/agent/extensions/subagent/config.json`. It sets `intercomBridge.mode` to `fork-only`, so a remote run is not told to message its supervisor, which it cannot do.
 
-When `remote-subagents` is installed, `install.sh pi` (skipped when `~/.pi/agent` is missing) sets up:
+  A remote run started from Pi:
 
-- `remote-subagents/remote-runner.md`, linked to `~/.pi/agent/agents/remote-runner.md`: a pi-subagents profile (`runner.type: external-cli`, async). It runs `~/.agents/bin/pi-remote-runner` with the task on stdin, in the subagent call's cwd.
-- `remote-subagents/remote-runner.sh`, linked to `~/.agents/bin/pi-remote-runner`. It reads `remote-agent-args: {"name": ..., "agent": ..., "attach": [...]}` from the task's first line and sends the rest to `remote-agent` as the brief. Its output is the run's `result.json`. It exits 0 when the run applied a patch or had no changes, else with `remote-agent`'s own code. The header comment holds the full contract.
-- `remote-subagents/subagent-config.json`, merged into `~/.pi/agent/extensions/subagent/config.json`. It sets `intercomBridge.mode` to `fork-only`, so pi-subagents does not tell a remote run to message its supervisor, which it cannot do.
+  ```
+  subagent({ agent: "remote-runner", cwd: "<worktree>",
+    task: "remote-agent-args: {\"name\": \"fix-login\", \"agent\": \"epic-implementer\"}\n<the brief>" })
+  ```
 
-A remote run started this way from Pi:
-
-```
-subagent({ agent: "remote-runner", cwd: "<worktree>",
-  task: "remote-agent-args: {\"name\": \"fix-login\", \"agent\": \"implementer\"}\n<the brief>" })
-```
-
-`uninstall.sh pi` removes both links and the `intercomBridge` setting, and leaves the rest of the config as it is.
+The agents need pi-subagents: `pi install npm:pi-subagents@0.90.0`. `install.sh pi` prints that line when it is missing. `uninstall.sh pi` removes every link above, and the entries it merged into `mcp.json` and pi-subagents' config, leaving the rest of those files as they were.

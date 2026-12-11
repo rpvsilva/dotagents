@@ -30,7 +30,7 @@ yaml_frontmatter_fails() {
     end' "$@"
 }
 yaml_files=()
-for f in skills/*/SKILL.md adapters/claude/agents/*.md adapters/cursor/agents/*.md; do [ -f "$f" ] && yaml_files+=("$f"); done
+for f in skills/*/SKILL.md adapters/claude/agents/*.md adapters/cursor/agents/*.md adapters/pi/agents/*.md; do [ -f "$f" ] && yaml_files+=("$f"); done
 while IFS= read -r bad; do [ -z "$bad" ] || fail "$bad"; done < <(yaml_frontmatter_fails "${yaml_files[@]}")
 # Negative case: an unquoted ": " in a description must be reported, by path.
 bad_yaml="$(mktemp -d)/bad.md"
@@ -331,6 +331,16 @@ done
 for h in adapters/*/hooks/*.json; do
   [ -f "$h" ] || continue
   jq -e '[.. | .command? | strings | select(test("\\.agents/hooks/"))] | length > 0' "$h" >/dev/null 2>&1 || fail "$h: calls no script in ~/.agents/hooks/"
+done
+
+# Pi's hooks are extensions, adapters/pi/hooks/<hook>.ts: each one names its hook (`const HOOK = "<hook>"`), the
+# script it runs, which must exist as scripts/hooks/<hook>.sh.
+for h in adapters/pi/hooks/*.ts; do
+  [ -f "$h" ] || continue
+  n="${h##*/}"
+  n="${n%.ts}"
+  [ -f "scripts/hooks/$n.sh" ] || fail "$h: no scripts/hooks/$n.sh for it to run"
+  grep -qx "const HOOK = \"$n\";" "$h" || fail "$h: does not run its own hook (const HOOK = \"$n\";)"
 done
 
 # Claude mods: install.sh links each folder of adapters/claude/mods/ into ~/.claude/skills/ beside the skills, so a

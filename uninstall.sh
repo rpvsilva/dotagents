@@ -6,7 +6,8 @@
 #   - Links: removes every link in the folders install.sh fills that points into this repo (or, for Claude skills, into
 #     ~/.agents/skills), stale ones included. Links elsewhere and real files stay. A file install.sh moved aside is
 #     copied back from its newest copy in ~/.dotagents-backup/.
-#   - Merged configs (~/.claude/settings.json, ~/.codex/hooks.json, ~/.cursor/hooks.json): removes the snippets'
+#   - Merged configs (~/.claude/settings.json, ~/.codex/hooks.json, ~/.cursor/hooks.json, Pi's mcp.json and
+#     pi-subagents' config.json): removes the snippets'
 #     entries and any hook calling ~/.agents/hooks/; everything else stays.
 #   - MCP servers in mcp/servers.json and Claude plugins in adapters/claude/plugins.txt are removed (their
 #     marketplaces stay). DOTAGENTS_SKIP_PLUGINS=1 skips both for Claude, as in install.sh.
@@ -94,11 +95,12 @@ installed() {
   case "$2" in
     skill) ours "$SHARED_SKILLS/$1" || ours "$HOME/.claude/skills/$1" ;;
     mod) ours "$HOME/.claude/skills/$1" ;;
-    agent) ours "$HOME/.claude/agents/$1.md" || ours "$HOME/.codex/agents/$1.toml" || ours "$HOME/.cursor/agents/$1.md" ;;
+    agent) ours "$HOME/.claude/agents/$1.md" || ours "$HOME/.codex/agents/$1.toml" || ours "$HOME/.cursor/agents/$1.md" ||
+      ours "$HOME/.pi/agent/agents/$1.md" ;;
     hook) ours "$HOME/.agents/hooks/$1.sh" || { ours "$HOME/.agents/hooks" && [ -f "$HOME/.agents/hooks/$1.sh" ]; } ;;
     remote) ours "$HOME/.agents/bin/remote-agent" ;;
     global)
-      ours "$HOME/.claude/CLAUDE.md" || ours "$HOME/.codex/AGENTS.md" && return 0
+      ours "$HOME/.claude/CLAUDE.md" || ours "$HOME/.codex/AGENTS.md" || ours "$HOME/.pi/agent/AGENTS.md" && return 0
       for f in "$HOME"/.codex/rules/*; do ours "$f" && return 0; done
       return 1
       ;;
@@ -292,15 +294,29 @@ uninstall_cursor() {
     'reduce $n[] as $k (.; del(.mcpServers[$k])) | if .mcpServers == {} then del(.mcpServers) else . end' "$file")"
 }
 
-# install.sh's Pi links and the intercom setting it merged into pi-subagents' config (whose other keys stay).
+# install.sh's Pi links and the entries it merged: the intercom setting in pi-subagents' config and the MCP servers in
+# ~/.pi/agent/mcp.json (their other keys stay).
 uninstall_pi() {
   [ -d "$HOME/.pi/agent" ] || { echo "pi: ~/.pi/agent not found, skipping"; return; }
   echo "pi"
-  gone remote-subagents || return 0
-  unlink_ours "$HOME/.pi/agent/agents/remote-runner.md"
-  unlink_ours "$HOME/.agents/bin/pi-remote-runner"
-  unmerge --scalars "$HOME/.pi/agent/extensions/subagent/config.json" '[]' \
-    "$REPO/adapters/pi/remote-subagents/subagent-config.json"
+  if gone global; then
+    unlink_ours "$HOME/.pi/agent/AGENTS.md"
+    unlink_ours "$HOME/.pi/agent/extensions/agent-identity.ts"
+  fi
+  unlink_parts "$HOME/.pi/agent/extensions" .ts hook
+  unlink_parts "$HOME/.pi/agent/agents" .md agent
+  if gone remote-subagents; then
+    unlink_ours "$HOME/.pi/agent/agents/remote-runner.md"
+    unlink_ours "$HOME/.agents/bin/pi-remote-runner"
+    unmerge --scalars "$HOME/.pi/agent/extensions/subagent/config.json" '[]' \
+      "$REPO/adapters/pi/remote-subagents/subagent-config.json"
+  fi
+  gone mcp || return 0
+  local file="$HOME/.pi/agent/mcp.json"
+  [ -s "$file" ] || return 0
+  jq -e 'type == "object"' "$file" >/dev/null 2>&1 || { echo "  $file: not a JSON object, left as is"; failed=1; return 0; }
+  write "$file" "$(jq --argjson n "$(servers | jq -R . | jq -s .)" \
+    'reduce $n[] as $k (.; del(.mcpServers[$k])) | if .mcpServers == {} then del(.mcpServers) else . end' "$file")"
 }
 
 # The gum scripts/remote-gum.sh downloaded for the remote part: a real file in ~/.agents/bin, which only dotagents

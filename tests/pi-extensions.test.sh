@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Loads Pi's dotagents extensions (adapters/pi/hooks/*.ts, adapters/pi/global/agent-identity.ts) under node with a
+# stub `pi`, in a throwaway $HOME whose ~/.agents/hooks links the real hook scripts, and fires tool_call events at
+# them: which calls they block, with what reason, and that a hook that cannot run blocks nothing. Without node 22.6+
+# (which runs .ts) it is skipped.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SANDBOX="$(mktemp -d)"
+trap 'rm -rf "$SANDBOX"' EXIT
+fails=0
+
+fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
+
+# node strips TypeScript types from 23.6 on, and from 22.6 behind --experimental-strip-types.
+node_args=()
+if ! command -v node >/dev/null; then
+  echo "pi-extensions.test.sh: skipped (node not installed; install node 22.6+)"
+  exit 0
+fi
+v="$(node -p process.versions.node | tr -d '\r')"
+major="${v%%.*}" minor="${v#*.}"
+minor="${minor%%.*}"
+if [ "$major" -gt 23 ] || { [ "$major" -eq 23 ] && [ "$minor" -ge 6 ]; }; then
+  :
+elif [ "$major" -eq 23 ] || { [ "$major" -eq 22 ] && [ "$minor" -ge 6 ]; }; then
+  node_args=(--experimental-strip-types)
+else
+  echo "pi-extensions.test.sh: skipped (node $v cannot run .ts; install node 22.6+)"
+  exit 0
+fi
+
+home="$SANDBOX/home"
+mkdir -p "$home/.agents/hooks"
+for f in "$REPO"/scripts/hooks/*.sh "$REPO/scripts/hooks/secret-patterns.txt"; do ln -s "$f" "$home/.agents/hooks/${f##*/}"; done
+git init -q "$SANDBOX/gated" && touch "$SANDBOX/gated/.review-gate.yml"
+mkdir -p "$SANDBOX/plain"
+
+# Fires each case at extension $1: lines of `<cwd> TAB <toolName> TAB <input JSON>`, one result line each:
+# `allow` or `block: <reason>`.
+fire() {
+  HOME="$home" node ${node_args[@]+"${node_args[@]}"} --no-warnings "$SANDBOX/fire.mjs" "$1"
+}
+cat >"$SANDBOX/fire.mjs" <<'EOF'
+import { readFileSync } from "node:fs";
+const ext = (await import(process.argv[2])).default;
+const handlers = {};
+ext({ on: (event, fn) => { handlers[event] = fn; } });
+for (const line of readFileSync(0, "utf8").split("\n")) {
+  if (!line) continue;
+  const [cwd, toolName, input] = line.split("\t");
+  const r = await handlers.tool_call({ type: "tool_call", toolCallId: "t", toolName, input: JSON.parse(input) }, { cwd });
+  console.log(r?.block ? `block: ${r.reason}` : "allow");
+}
+EOF
+
+# $1 the extension, then pairs of a case line and the wanted result's start.
+check() {
+  local ext="$1" cases="" wants=() got i=0
+  shift
+  while [ $# -gt 0 ]; do cases+="$1"$'\n'; wants+=("$2"); shift 2; done
+  got="$(fire "$REPO/$ext" <<<"$cases" 2>&1)" || { fail "$ext: node failed: $got"; return; }
+  while IFS= read -r line; do
+    case "$line" in "${wants[$i]}"*) ;; *) fail "$ext case $((i + 1)): wanted '${wants[$i]}', got '$line'" ;; esac
+    i=$((i + 1))
+  done <<<"$got"
+  [ "$i" -eq "${#wants[@]}" ] || fail "$ext: $i results for ${#wants[@]} cases: $got"
+}
+
+P="$SANDBOX/plain" G="$SANDBOX/gated"
+check adapters/pi/hooks/guard-secrets.ts \
+  "$P	bash	{\"command\": \"cat secrets/token.txt\"}" "block: guard-secrets: the command names secrets/token.txt" \
+  "$P	read	{\"path\": \"secrets/token.txt\"}" "block: guard-secrets:" \
+  "$P	edit	{\"path\": \"config/id_rsa\", \"edits\": []}" "block: guard-secrets:" \
+  "$P	grep	{\"pattern\": \"x\", \"path\": \"secrets/a\"}" "block: guard-secrets:" \
+  "$P	read	{\"path\": \"README.md\"}" "allow" \
+  "$P	bash	{\"command\": \"ls src\"}" "allow" \
+  "$P	grep	{\"pattern\": \"x\"}" "allow" \
+  "$P	mcp__x__y	{\"path\": \"secrets/a\"}" "allow"
+check adapters/pi/hooks/guard-merge.ts \
+  "$G	bash	{\"command\": \"gh pr merge 1 --squash\"}" "block: guard-merge:" \
+  "$G	bash	{\"command\": \"git push origin main\"}" "block: guard-merge:" \
+  "$G	bash	{\"command\": \"git status\"}" "allow" \
+  "$P	bash	{\"command\": \"gh pr merge 1\"}" "allow" \
+  "$G	read	{\"path\": \"x\"}" "allow"
+check adapters/pi/global/agent-identity.ts \
+  "$P	bash	{\"command\": \"gh pr review 7 --approve\"}" "block: gh pr review:" \
+  "$P	bash	{\"command\": \"GH_TOKEN=x gh pr review 7\"}" "block: gh pr review:" \
+  "$P	bash	{\"command\": \"echo hi && gh auth token\"}" "block: gh auth token:" \
+  "$P	bash	{\"command\": \"(gh auth token)\"}" "block: gh auth token:" \
+  "$P	bash	{\"command\": \"gh pr view 7\"}" "allow" \
+  "$P	bash	{\"command\": \"echo gh pr review\"}" "allow" \
+  "$P	read	{\"path\": \"x\"}" "allow"
+
+# A hook script that is missing blocks nothing, as in Claude Code.
+rm "$home/.agents/hooks/guard-secrets.sh"
+check adapters/pi/hooks/guard-secrets.ts "$P	bash	{\"command\": \"cat secrets/token.txt\"}" "allow"
+
+[ "$fails" -eq 0 ] || { echo "pi-extensions.test.sh: $fails failure(s)"; exit 1; }
+echo "pi-extensions.test.sh: ok"

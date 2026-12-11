@@ -122,13 +122,13 @@ case "$cmd" in
         fi
         ;;
       mod) ship "adapters/claude/mods/$part" ;;
-      hook) for f in "scripts/hooks/$part.sh" adapters/*/hooks/"$part.json"; do [ ! -f "$f" ] || echo "$f"; done ;;
+      hook) for f in "scripts/hooks/$part.sh" adapters/*/hooks/"$part.json" adapters/*/hooks/"$part.ts"; do [ ! -f "$f" ] || echo "$f"; done ;;
       agent) for f in adapters/*/agents/"$part".*; do echo "$f"; done ;;
       remote) ship remote; for f in scripts/remote-*.sh scripts/remote-backends/*; do echo "$f"; done ;;
       mcp) [ ! -f mcp/servers.json ] || echo mcp/servers.json ;;
       global)
         for f in global/AGENTS.md adapters/claude/settings/*.json adapters/codex/rules/*.rules \
-          adapters/claude/plugins.txt; do
+          adapters/claude/plugins.txt adapters/pi/global/*.ts; do
           [ ! -f "$f" ] || echo "$f"
         done
         ;;
