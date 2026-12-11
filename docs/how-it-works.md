@@ -73,7 +73,7 @@ Adapter details: [Claude Code](../adapters/claude/README.md), [Codex](../adapter
 
 Things that might surprise you:
 - Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist.
-- Pi's subagents, and its remote runs (`remote-runner`, which starts each one in the background), need [pi-subagents](https://github.com/nicobailon/pi-subagents): `pi install npm:pi-subagents@0.90.0`. `install.sh pi` says so when it is missing.
+- Pi's subagents, and its remote runs (`remote-runner`, which starts each one in the background), need [pi-subagents](https://github.com/nicobailon/pi-subagents). When it is missing, `install.sh pi` runs `pi install npm:pi-subagents@0.90.0`; with `DOTAGENTS_SKIP_PLUGINS`, or no `pi` on `PATH`, it prints that command instead. `uninstall.sh` leaves it installed.
 - Codex ignores new or changed hooks until you trust them with `/hooks` in Codex.
 - Claude plugins and MCP servers are skipped when `claude` isn't on `PATH`, or when `DOTAGENTS_SKIP_PLUGINS` is set.
 - With the `remote` part, `install.sh` installs [gum](https://github.com/charmbracelet/gum) when it is missing, for `remote-agent setup`'s menus: with `brew`, else on Linux and macOS a pinned, checksummed release into `~/.agents/bin`. On Windows it prints the `winget` command. `DOTAGENTS_SKIP_PLUGINS` skips it.
