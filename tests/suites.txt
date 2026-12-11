@@ -34,3 +34,4 @@ settings.test.sh scripts/settings.sh *settings.json
 telemetry-save.test.sh scripts/hooks/telemetry-save.sh adapters/claude/hooks/telemetry-save.json adapters/claude/telemetry/* skills/telemetry/settings.json scripts/settings.sh
 protect-main.test.sh scripts/protect-main.sh
 pi-remote-runner.test.sh adapters/pi/remote-subagents/*
+pi-extensions.test.sh adapters/pi/hooks/* adapters/pi/global/* scripts/hooks/*

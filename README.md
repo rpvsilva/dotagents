@@ -8,6 +8,7 @@
 ![Claude Code](https://img.shields.io/badge/Claude_Code-supported-D97757?logo=anthropic&logoColor=white)
 ![Codex](https://img.shields.io/badge/Codex-supported-412991?logo=openai&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-partial-000000?logo=cursor&logoColor=white)
+![Pi](https://img.shields.io/badge/Pi-supported-5A5A5A)
 ![Shell](https://img.shields.io/badge/shell-bash_3.2+-4EAA25?logo=gnubash&logoColor=white)
 
 🧩 14 skills · 🧑‍🤝‍🧑 9 subagents · 🪝 4 hooks · 🔌 2 MCP servers · ☁️ remote runs
@@ -18,7 +19,7 @@
 
 ---
 
-One portable source of skills, subagents, hooks and MCP servers, written once and shared by Claude Code, Codex and Cursor, and installed by [group](#-groups): take the features you want and leave the rest.
+One portable source of skills, subagents, hooks and MCP servers, written once and shared by Claude Code, Codex, Cursor and Pi, and installed by [group](#-groups): take the features you want and leave the rest.
 
 Each tool keeps its own instructions, skills, MCP servers and hooks in its own folder, in its own format. Keeping them in sync by hand means they drift, and switching tools or machines means starting over. This repo is the single source of truth. `install.sh` links it into each tool's config, so editing a file here changes every tool at once.
 
@@ -30,16 +31,18 @@ flowchart LR
   claude["~/.claude/"]
   codex["~/.codex/"]
   cursor["~/.cursor/"]
+  pi["~/.pi/agent/"]
   repo --> install --> shared
   install --> claude
   install --> codex
   install --> cursor
+  install --> pi
   classDef src fill:#D97757,stroke:#B4532F,color:#fff
   classDef tool fill:#3B82F6,stroke:#1D4ED8,color:#fff
   classDef hub fill:#10B981,stroke:#047857,color:#fff
   class repo,install src
   class shared hub
-  class claude,codex,cursor tool
+  class claude,codex,cursor,pi tool
 ```
 
 > [!TIP]
@@ -91,7 +94,7 @@ A **skill** is a `SKILL.md` file that teaches an agent one workflow. Skills are 
 
 ### 🧑‍🤝‍🧑 Subagents
 
-Some skills start **subagents**: focused helpers, each with a fresh context. Each one's instructions are a portable brief beside its skill. `adapters/<tool>/agents/` holds thin wrappers for Claude Code, Codex and Cursor that point at that brief.
+Some skills start **subagents**: focused helpers, each with a fresh context. Each one's instructions are a portable brief beside its skill. `adapters/<tool>/agents/` holds thin wrappers for Claude Code, Codex, Cursor and Pi that point at that brief.
 
 | Subagent | Started by | Job |
 |---|---|---|
@@ -113,14 +116,14 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 
 | Hook | What it does | Tools |
 |---|---|---|
-| `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor |
-| `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor |
+| `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi |
+| `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude |
 | `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude |
 
 ### 🔌 MCP servers
 
-[`mcp/servers.json`](mcp/servers.json) is one list of MCP servers, installed into Claude Code, Codex and Cursor. Credentials are `${ENV_VAR}` references, with the values kept in `~/.config/dotagents/mcp.env`, which is never committed.
+[`mcp/servers.json`](mcp/servers.json) is one list of MCP servers, installed into Claude Code, Codex, Cursor and Pi. Credentials are `${ENV_VAR}` references, with the values kept in `~/.config/dotagents/mcp.env`, which is never committed.
 
 | Server | What it gives |
 |---|---|
@@ -132,7 +135,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 - **Plugins** ([`adapters/claude/plugins.txt`](adapters/claude/plugins.txt)): `mattpocock-skills`, a set of engineering skills (grilling, TDD, code review, ...).
 - **Mods** ([`adapters/claude/mods/`](adapters/claude/mods/)): `agent-flow` adds an `/agent-flow` pane drawing the session's agents as a live org chart, with a list of every agent and its log, remote-agent runs included (this session's under the agent that started them, other sessions' in the list).
 - **build-epic launcher** ([`adapters/claude/build-epic/launch.sh`](adapters/claude/build-epic/launch.sh)): `~/.agents/bin/build-epic <epic>` starts the orchestrator with no MCP servers and only the tools a run calls, then runs `/build-epic`. See [docs/build-epic-launcher.md](docs/build-epic-launcher.md).
-- **Guardrails** ([`adapters/claude/settings/`](adapters/claude/settings/)): deny `gh pr review` and `gh auth token`, so an agent can't approve PRs or borrow the user's GitHub login, and empty Claude Code's commit and PR bylines. Codex gets the same rule in [`adapters/codex/rules/`](adapters/codex/rules/).
+- **Guardrails** ([`adapters/claude/settings/`](adapters/claude/settings/)): deny `gh pr review` and `gh auth token`, so an agent can't approve PRs or borrow the user's GitHub login, and empty Claude Code's commit and PR bylines. Codex gets the same rule in [`adapters/codex/rules/`](adapters/codex/rules/), and Pi in the extension [`adapters/pi/global/agent-identity.ts`](adapters/pi/global/agent-identity.ts).
 
 ### 🧱 Groups
 
@@ -174,7 +177,7 @@ That installs every public group for every tool and leaves out `personal`. To in
 - Re-run `install.sh` after adding a skill, moving the repo or a `git pull`: a pull brings new links and tools (such as gum) that only `install.sh` sets up. Running it twice is safe.
 - On a terminal, `install.sh` and `uninstall.sh` show a live view: a spinner and progress bar per tool, then a summary. `DOTAGENTS_PLAIN=1` prints every line instead.
 - Anything it replaces is moved to `~/.dotagents-backup/` first.
-- Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist. Pi gets only remote-subagents' pieces for now ([adapters/pi/README.md](adapters/pi/README.md)).
+- Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist. Pi's subagents need pi-subagents ([adapters/pi/README.md](adapters/pi/README.md)).
 - To remove it all, run `uninstall.sh` (`--dry-run` first to see the plan). See [Uninstall](docs/how-it-works.md#uninstall).
 
 What gets linked where: [docs/how-it-works.md](docs/how-it-works.md).

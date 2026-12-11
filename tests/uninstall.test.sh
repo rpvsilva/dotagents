@@ -229,5 +229,25 @@ uninstall "$home" all >/dev/null || fail "uninstall all after install pi exited 
 jq -e '. == {"asyncByDefault": true}' "$home/.pi/agent/extensions/subagent/config.json" >/dev/null ||
   fail "uninstall all: pi-subagents config not back to the user's own"
 
+# Pi, every part: removing to-epic takes its agent's link and keeps the rest; uninstall all leaves the user's own
+# MCP server and AGENTS.md backup restored, and no link of ours.
+home="$SANDBOX/pifull"
+mkdir -p "$home/.pi/agent"
+echo "my pi instructions" >"$home/.pi/agent/AGENTS.md"
+echo '{"mcpServers": {"mine": {"command": "x"}}}' >"$home/.pi/agent/mcp.json"
+install "$home" pi
+for f in AGENTS.md extensions/agent-identity.ts extensions/guard-merge.ts extensions/guard-secrets.ts agents/pr-reviewer.md; do
+  [ -L "$home/.pi/agent/$f" ] || fail "install pi did not link ~/.pi/agent/$f"
+done
+uninstall "$home" pi to-epic >/dev/null || fail "uninstall pi to-epic exited non-zero"
+[ ! -L "$home/.pi/agent/agents/source-reader.md" ] || fail "uninstall pi to-epic kept source-reader"
+[ -L "$home/.pi/agent/agents/pr-reviewer.md" ] && [ -L "$home/.pi/agent/extensions/guard-merge.ts" ] ||
+  fail "uninstall pi to-epic removed another part's Pi link"
+uninstall "$home" all >/dev/null || fail "uninstall all after install pi exited non-zero"
+[ -z "$(ours "$home")" ] || fail "uninstall all left Pi links: $(ours "$home")"
+[ "$(cat "$home/.pi/agent/AGENTS.md")" = "my pi instructions" ] || fail "uninstall all did not restore the user's Pi AGENTS.md"
+jq -e '. == {"mcpServers": {"mine": {"command": "x"}}}' "$home/.pi/agent/mcp.json" >/dev/null ||
+  fail "Pi MCP servers not back to the user's own: $(cat "$home/.pi/agent/mcp.json")"
+
 [ "$fails" -eq 0 ] || { echo "uninstall.test.sh: $fails failure(s)"; exit 1; }
 echo "uninstall.test.sh: ok"

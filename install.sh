@@ -228,21 +228,33 @@ install_cursor() {
   if has mcp; then mcp cursor; fi
 }
 
-# Pi gets only remote-subagents for now: pi-subagents (an npm package for Pi) starts each remote run as a background
-# subagent through the remote-runner profile, since Pi's bash tool cannot run a command in the background
-# (adapters/pi/README.md). Skills reach Pi through ~/.agents/skills, which it reads itself.
+# Pi reads skills from ~/.agents/skills itself. It gets global/AGENTS.md and the agent-identity guardrail (an
+# extension) with global, an extension per hook (adapters/pi/hooks/<hook>.ts), the subagent wrappers as pi-subagents
+# agents, the MCP servers in ~/.pi/agent/mcp.json, and for remote-subagents the remote-runner agent that starts each
+# remote run in the background, since Pi's bash tool cannot (adapters/pi/README.md).
 install_pi() {
   [ -d "$HOME/.pi/agent" ] || { echo "pi: ~/.pi/agent not found, skipping"; return; }
   echo "pi"
-  has remote-subagents || return 0
-  local a="$REPO/adapters/pi/remote-subagents"
-  link "$a/remote-runner.md" "$HOME/.pi/agent/agents/remote-runner.md"
-  link "$a/remote-runner.sh" "$HOME/.agents/bin/pi-remote-runner"
-  "$REPO/scripts/merge-json.sh" "$a/subagent-config.json" "$HOME/.pi/agent/extensions/subagent/config.json" "$BACKUP" ||
-    failed=1
+  if has global; then
+    link "$REPO/global/AGENTS.md" "$HOME/.pi/agent/AGENTS.md"
+    link "$REPO/adapters/pi/global/agent-identity.ts" "$HOME/.pi/agent/extensions/agent-identity.ts"
+  fi
+  link_each "$HOME/.pi/agent/extensions" "$REPO"/adapters/pi/hooks/*.ts
+  link_each "$HOME/.pi/agent/agents" "$REPO"/adapters/pi/agents/*.md
+  if has mcp; then mcp pi; fi
+  local a="$REPO/adapters/pi/remote-subagents" f need=""
+  if has remote-subagents; then
+    link "$a/remote-runner.md" "$HOME/.pi/agent/agents/remote-runner.md"
+    link "$a/remote-runner.sh" "$HOME/.agents/bin/pi-remote-runner"
+    "$REPO/scripts/merge-json.sh" "$a/subagent-config.json" "$HOME/.pi/agent/extensions/subagent/config.json" "$BACKUP" ||
+      failed=1
+    need=1
+  fi
+  for f in "$REPO"/adapters/pi/agents/*.md; do f="${f##*/}"; if has "${f%.md}"; then need=1; fi; done
+  [ -n "$need" ] || return 0
   jq -e 'any(.packages[]?; (if type == "object" then .source else . end) | tostring | startswith("npm:pi-subagents"))' \
     "$HOME/.pi/agent/settings.json" >/dev/null 2>&1 ||
-    echo "  pi: remote runs need pi-subagents: pi install npm:pi-subagents@0.90.0"
+    echo "  pi: subagents need pi-subagents: pi install npm:pi-subagents@0.90.0"
 }
 
 case "$target" in

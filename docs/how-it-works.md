@@ -59,21 +59,21 @@ About `~/.agents/hooks/`: it's a real folder holding one link per file. `lib.sh`
 
 **Adapters** hold the tool-only pieces: subagent wrappers, hook wiring and rules. They live in `adapters/<tool>/`, and each adapter's README says exactly where its files go.
 
-| What | Claude Code | Codex | Cursor |
-|---|---|---|---|
-| Global instructions (`global/AGENTS.md`) | link: `~/.claude/CLAUDE.md` | link: `~/.codex/AGENTS.md` | not wired yet |
-| Skills | link: `~/.claude/skills/<skill>` | reads `~/.agents/skills` | not wired yet |
-| Subagents | link: `~/.claude/agents/*.md` | link: `~/.codex/agents/*.toml` | link: `~/.cursor/agents/*.md` |
-| Hooks | merge: `~/.claude/settings.json` | merge: `~/.codex/hooks.json` | merge: `~/.cursor/hooks.json` |
-| Guardrails | merge: `~/.claude/settings.json` | link: `~/.codex/rules/` | none (see adapter) |
-| MCP servers | `claude mcp add-json` | marked block in `~/.codex/config.toml` | merge: `~/.cursor/mcp.json` |
-| Plugins and mods | `claude plugin install`; mods linked into `~/.claude/skills/` | none | none |
+| What | Claude Code | Codex | Cursor | Pi |
+|---|---|---|---|---|
+| Global instructions (`global/AGENTS.md`) | link: `~/.claude/CLAUDE.md` | link: `~/.codex/AGENTS.md` | not wired yet | link: `~/.pi/agent/AGENTS.md` |
+| Skills | link: `~/.claude/skills/<skill>` | reads `~/.agents/skills` | not wired yet | reads `~/.agents/skills` |
+| Subagents | link: `~/.claude/agents/*.md` | link: `~/.codex/agents/*.toml` | link: `~/.cursor/agents/*.md` | link: `~/.pi/agent/agents/*.md` (needs pi-subagents) |
+| Hooks | merge: `~/.claude/settings.json` | merge: `~/.codex/hooks.json` | merge: `~/.cursor/hooks.json` | link: an extension per hook in `~/.pi/agent/extensions/` |
+| Guardrails | merge: `~/.claude/settings.json` | link: `~/.codex/rules/` | none (see adapter) | link: `~/.pi/agent/extensions/agent-identity.ts` |
+| MCP servers | `claude mcp add-json` | marked block in `~/.codex/config.toml` | merge: `~/.cursor/mcp.json` | merge: `~/.pi/agent/mcp.json` |
+| Plugins and mods | `claude plugin install`; mods linked into `~/.claude/skills/` | none | none | none |
 
 Adapter details: [Claude Code](../adapters/claude/README.md), [Codex](../adapters/codex/README.md), [Cursor](../adapters/cursor/README.md), [Pi](../adapters/pi/README.md).
 
 Things that might surprise you:
 - Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist.
-- Pi gets only what `remote-subagents` needs for now: the `remote-runner` profile for pi-subagents, which starts each remote run in the background. Pi reads skills from `~/.agents/skills` itself.
+- Pi's subagents, and its remote runs (`remote-runner`, which starts each one in the background), need [pi-subagents](https://github.com/nicobailon/pi-subagents): `pi install npm:pi-subagents@0.90.0`. `install.sh pi` says so when it is missing.
 - Codex ignores new or changed hooks until you trust them with `/hooks` in Codex.
 - Claude plugins and MCP servers are skipped when `claude` isn't on `PATH`, or when `DOTAGENTS_SKIP_PLUGINS` is set.
 - With the `remote` part, `install.sh` installs [gum](https://github.com/charmbracelet/gum) when it is missing, for `remote-agent setup`'s menus: with `brew`, else on Linux and macOS a pinned, checksummed release into `~/.agents/bin`. On Windows it prints the `winget` command. `DOTAGENTS_SKIP_PLUGINS` skips it.
