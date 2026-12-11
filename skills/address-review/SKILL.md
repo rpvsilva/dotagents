@@ -28,7 +28,7 @@ Input: the PR number. Optional: `--dry-run` to stop after the triage.
 
 6. **Fix.** One commit per **fix** item (or per group of items asking for one change), test-first when the change alters behaviour: a test that goes **red** on the issue the comment names, then **green**. Run the checks from step 1. Done when every fix is committed and the checks pass.
 
-7. **Push and reply.** Push the branch, then post as the identity, one reply per item on its own thread (`addPullRequestReviewThreadReply`; a top-level PR comment for review bodies): for **fix**, what changed and the commit SHA; for the others, the reply from step 4 or 5. Resolve threads by the rule from step 1 (`resolveReviewThread`). Done when every item has a reply URL.
+7. **Push and reply.** Push the branch, then post as the identity, under the [human's byline](../_shared/conventions.md#byline), one reply per item on its own thread (`addPullRequestReviewThreadReply`; a top-level PR comment for review bodies): for **fix**, what changed and the commit SHA; for the others, the reply from step 4 or 5. Resolve threads by the rule from step 1 (`resolveReviewThread`). Done when every item has a reply URL.
 
 8. **Get it green.** `gh pr checks <n> --watch`. On a **red** check, start the PR fixer agent if your harness defines one, otherwise follow [fix-pr](../fix-pr/SKILL.md) yourself; then watch again. Done when every check passes, or a failure remains that needs a human.
 

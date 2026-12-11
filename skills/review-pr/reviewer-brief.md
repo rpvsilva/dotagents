@@ -40,7 +40,7 @@ The input says `remote: true`, and only for a PR by the human or the run's own i
 
 ## Output
 
-One JSON object, as [reviewer.json](../_shared/protocol/schemas/reviewer.json)'s `output` defines it, with only the keys below; every sentence field (`claim`, `scenario`, `rule`, `checked`, `note`, each `process` line) is at most 600 characters; nothing you write is read by a person as you wrote it, since the review posted on the PR is rendered from this object.
+One JSON object, as [reviewer.json](../_shared/protocol/schemas/reviewer.json)'s `output` defines it, with only the keys below; every sentence field (`claim`, `scenario`, `rule`, `checked`, `note`, each `process` line) is at most 600 characters; nothing you write is read by a person as you wrote it, since the review posted on the PR is rendered from this object and posted under the [human's byline](../_shared/conventions.md#byline).
 
 - `status`: `done`, or `blocked` with a one-line `why` (you could not review: the worktree or diff is missing, say).
 - `mode`: the input's `mode`.

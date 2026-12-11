@@ -160,14 +160,17 @@ write() {
 # Removes snippets $3... from JSON file $1: the reverse of install.sh's merge. An array the snippets fill loses their
 # items and every item holding a string that contains one of the JSON array $2's strings (hook script paths), and an
 # object or array left empty by that goes too. Scalars stay: the user may share them (Cursor's "version": 1), and a stray one
-# changes nothing.
+# changes nothing, unless --scalars (settings snippets, whose scalars are the setting itself): then a scalar that still
+# equals the snippet value goes too.
 unmerge() {
-  local file="$1" scripts="$2" snippets
+  local sc=false file scripts snippets
+  if [ "$1" = --scalars ]; then sc=true; shift; fi
+  file="$1" scripts="$2"
   shift 2
   [ -s "$file" ] && [ $# -gt 0 ] || return 0
   jq -e 'type == "object"' "$file" >/dev/null 2>&1 || { echo "  $file: not a JSON object, left as is"; failed=1; return 0; }
   snippets="$(jq -s . "$@")"
-  write "$file" "$(jq --argjson s "$snippets" --argjson h "$scripts" '
+  write "$file" "$(jq --argjson s "$snippets" --argjson h "$scripts" --argjson sc "$sc" '
     def hookscripts: [.. | strings | select(. as $x | any($h[]; . as $p | $x | contains($p)))];
     # [] when nothing is left, else [what is left].
     def strip($b):
@@ -179,6 +182,7 @@ unmerge() {
       elif type == "array" and ($b | type) == "array" then
         map(select(. as $x | (any($b[]; . == $x) or ($x | hookscripts | length) > 0) | not)) as $n
         | if $n == [] and . != [] then [] else [$n] end
+      elif $sc and . == $b then []
       else [.] end;
     reduce $s[] as $b (.; strip($b)[0] // {})' "$file")"
 }
@@ -250,7 +254,7 @@ uninstall_claude() {
   unlink_parts "$HOME/.claude/agents" .md agent
   if gone build-epic; then unlink_ours "$HOME/.agents/bin/build-epic"; fi
   unmerge_hooks "$REPO/adapters/claude/hooks" "$HOME/.claude/settings.json"
-  if gone global; then unmerge "$HOME/.claude/settings.json" "$(hook_scripts)" "$REPO"/adapters/claude/settings/*.json; fi
+  if gone global; then unmerge --scalars "$HOME/.claude/settings.json" "$(hook_scripts)" "$REPO"/adapters/claude/settings/*.json; fi
   uninstall_claude_cli
 }
 

@@ -6,7 +6,7 @@
    - the **approval cost**: how many ticket PRs the merge rule leaves to a human (e.g. ones touching an approval-tier path), and which tickets wait on those merges; with a base other than the default branch, the one gated PR left after the run instead (the base into the default branch) and the approval-tier paths it will carry;
    - the **Authorizations**, asked as below.
 4. **Wait for the answer.** Record each clause's answer once with `decide.py <run> clause "<clause>" yes|no|ask "<the human's words>"` (only `yes` lets a merge carry a guard rule's hits) and any other decision with `decide.py <run> quote`. Set each ticket the human leaves to someone else to `claimed`. On a rejection, run [`plan revise`](plan.md#plan-revise) with their words, then show the plan again.
-5. **Once approved**: write `<run>/plan/TT.md` for each ticket the answer decided something about (the answers to `spec.md`'s open questions that bear on it, any change to its scope), run `tracker_cmd.py <run> planned` (one plan comment per ticket issue), then `decide.py <run> set approved yes`.
+5. **Once approved**: write `<run>/plan/TT.md` under the [human's byline](../../_shared/conventions.md#byline) for each ticket the answer decided something about (the answers to `spec.md`'s open questions that bear on it, any change to its scope), run `tracker_cmd.py <run> planned` (one plan comment per ticket issue), then `decide.py <run> set approved yes`.
 
 ## Asking for authorizations
 

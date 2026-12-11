@@ -41,7 +41,7 @@ The input says `remote: true`, only for a `pr` scope, and only for a PR by the h
 
 ## Output
 
-One JSON object, as [security.json](../_shared/protocol/schemas/security.json)'s `output` defines it; a person reads it only rendered by [render.py](../_shared/protocol/render.py).
+One JSON object, as [security.json](../_shared/protocol/schemas/security.json)'s `output` defines it; a person reads it only rendered by [render.py](../_shared/protocol/render.py), posted under the [human's byline](../_shared/conventions.md#byline).
 
 - `status`: `done`, or `blocked` with a one-line `why` (you could not review your scope).
 - `coverage`: one row per source: `source` (its `file:line`), `sinks` (what it reaches) and `cells`, one per axis (`injection`, `secrets`, `authz`, `privilege`, `supply-chain`, `unsafe-handling`), each `clean` or the number `n` of the finding there.
