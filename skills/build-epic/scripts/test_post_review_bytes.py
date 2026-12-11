@@ -67,7 +67,7 @@ class PostReviewBytesTest(Base):
         self.assertNotIn("\n", header)
         self.assertIn(f"Review of PR #12 at `{head}`", header)
         self.assertIn(f"`git diff origin/main...{head}`", header)
-        self.assertIn("rendered from the reviewer's report", header)
+        self.assertTrue(header.endswith("the run's tests: no test command recorded."), header)
         self.assertNotIn("posted on", header)
         self.assertIn("**should-fix** (bugs) `a.py:3`: the parser drops keys — café ✓", body)
         self.assertNotIn('"severity"', body)

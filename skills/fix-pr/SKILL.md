@@ -20,7 +20,7 @@ Inputs: the PR number(s). When an orchestrator started you, its message may also
 
 5. **Run every check** CI runs (step 1). Done when all pass, or the only failures are pre-existing ones.
 
-6. **Push.** Commit only the fix, using the repo's commit convention, under the [human's byline](../_shared/conventions.md#byline), and push to the PR branch. After a rebase, push with `--force-with-lease=<branch>:<old-sha>`. Done when `gh pr checks <n> --watch` ends **green**, or a failure remains that you cannot reproduce locally.
+6. **Push.** Commit only the fix, using the repo's commit convention, under the [Setting's byline](../_shared/conventions.md#byline), and push to the PR branch. After a rebase, push with `--force-with-lease=<branch>:<old-sha>`. Done when `gh pr checks <n> --watch` ends **green**, or a failure remains that you cannot reproduce locally.
 
 ## Report
 

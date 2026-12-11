@@ -75,7 +75,7 @@ def header(number, report, base, test_command):
     if base and sha:
         line += f": read `git diff {base}...{sha}` (from the merge base)"
     ran = f"`{test_command}`" if test_command else "no test command recorded"
-    return f"{line}; the run's tests: {ran}. The review below is rendered from the reviewer's report."
+    return f"{line}; the run's tests: {ran}."
 
 
 def role(report):

@@ -28,7 +28,7 @@ Speed and coverage pull against each other: the cheap way to a fast suite is del
 
    Done when each change is green and makes its suite faster or its coverage wider.
 
-5. **Run every suite in scope** and commit with the repo's commit convention, under the [human's byline](../_shared/conventions.md#byline), one commit per cause. Done when all pass.
+5. **Run every suite in scope** and commit with the repo's commit convention, under the [Setting's byline](../_shared/conventions.md#byline), one commit per cause. Done when all pass.
 
 ## When you run remotely
 

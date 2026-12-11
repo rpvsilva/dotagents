@@ -161,7 +161,7 @@ write() {
 # items and every item holding a string that contains one of the JSON array $2's strings (hook script paths), and an
 # object or array left empty by that goes too. Scalars stay: the user may share them (Cursor's "version": 1), and a stray one
 # changes nothing, unless --scalars (settings snippets, whose scalars are the setting itself): then a scalar that still
-# equals the snippet value goes too.
+# equals the snippet value goes too, even one the user had set to that value before install (the backup keeps it).
 unmerge() {
   local sc=false file scripts snippets
   if [ "$1" = --scalars ]; then sc=true; shift; fi

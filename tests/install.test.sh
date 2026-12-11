@@ -267,6 +267,7 @@ done < <(jq -r '.hooks | to_entries[] | .key as $e | .value[] | select((.command
   "$home/.cursor/hooks.json")
 [ "$cursor_hooks" -eq 3 ] || fail "wanted 3 Cursor guard hooks, found $cursor_hooks"
 jq -e '.permissions.deny | index("Bash(gh auth token:*)") != null' "$home/.claude/settings.json" >/dev/null || fail "Claude deny rules not merged"
+jq -e '.attribution == {"commit": "", "pr": ""}' "$home/.claude/settings.json" >/dev/null || fail "Claude attribution bylines not emptied"
 
 # MCP servers without variables reach Codex and Cursor even with no secrets file.
 remote="$(jq -r '[.mcpServers | to_entries[] | select(tojson | test("\\$\\{") | not) | .key][0] // empty' "$REPO/mcp/servers.json")"
@@ -386,7 +387,7 @@ has_guard "$home/.claude/settings.json"
 has_guard "$home/.codex/hooks.json"
 has_guard "$home/.cursor/hooks.json"
 jq -e '.hooks.Stop[0].hooks[0].command == "orca"' "$home/.claude/settings.json" >/dev/null || fail "foreign Claude hook lost"
-jq -e '.permissions == null' "$home/.claude/settings.json" >/dev/null || fail "a selective install without personal merged the deny rules"
+jq -e '.permissions == null and .attribution == null' "$home/.claude/settings.json" >/dev/null || fail "a selective install without personal merged the deny rules or attribution"
 [ "$(sed -n '/^== .claude\/settings.json/,/^== /p' "$SANDBOX/safety.configs" | sed '$d')" = \
   "$(configs "$home" | sed -n '/^== .claude\/settings.json/,/^== /p' | sed '$d')" ] || fail "install.sh pr-loop changed the merged hooks"
 [ "$(names_in "$home" .claude/agents)" = "pr-fixer pr-reviewer " ] ||

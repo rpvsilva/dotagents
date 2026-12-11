@@ -12,7 +12,12 @@ Run the `settings` core command, `settings list <skill>`, in the repo: the skill
 
 ## Byline
 
-Every commit, PR, issue, review, comment and reply goes out under the **human's byline** alone: it reads as written by the human you act for, its only author. Before you commit or post, strip a byline your harness adds for itself (a `Co-Authored-By` trailer, a "Generated with" footer, a session link). The identity the rules name (a bot account, an App) still posts it; the byline is about the text.
+The shared `byline` Setting says whose byline every commit, PR, issue, review, comment and reply carries. Read it with `settings get <skill> byline`; in a brief, `<skill>` is the skill that started you, and when `settings` is not found, it is `repo`.
+
+- `repo` (the default): the byline the repo's rules and your harness give it.
+- `human`: the **human's byline** alone: the text reads as written by the human you act for, its only author. Before you commit or post, strip a byline your harness adds for itself (a `Co-Authored-By` trailer, a "Generated with" footer, a session link).
+
+Either way the identity the rules name (a bot account, an App) still posts it; the byline is about the text.
 
 ## Subagents
 
