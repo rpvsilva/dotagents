@@ -1,4 +1,5 @@
 {
   "max_parallel": { "kind": "int", "default": 4, "min": 1, "meaning": "Subagents running at once, unless --parallel N says otherwise." },
-  "tracker": { "kind": "string", "default": null, "meaning": "Where tickets live (github, jira, linear, ...); unset: found from the repo's rules." }
+  "tracker": { "kind": "string", "default": null, "meaning": "Where tickets live (github, jira, linear, ...); unset: found from the repo's rules." },
+  "byline": { "kind": "enum", "choices": ["repo", "human"], "default": "repo", "meaning": "Whose byline commits, PRs, issues, reviews and comments carry: repo, as the repo's rules and the harness give it; human, the human's alone, the harness's own byline stripped." }
 }

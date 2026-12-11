@@ -22,6 +22,8 @@ Each value gets one of three treatments:
 | Cluster warm pool | `remote.pool`, same file | Setting, default unset: each claim takes the namespace's only warm pool |
 | Runner image (`ghcr.io/rpvsilva/agent-runner:main`) | `remote.image`, same file, and [`remote/README.md`](../remote/README.md) | Setting whose default stays, documented as the default. The image is public and built from [`remote/runner/Dockerfile`](../remote/runner/Dockerfile); to use your own, build it and save it with `settings set remote image <image> --machine` |
 | The maintainer's global instructions | [`global/AGENTS.md`](../global/AGENTS.md), linked as `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` | `personal` group (part `global`) |
+| Commits, PRs and comments under the maintainer's byline alone | `byline`, declared in [`skills/_shared/settings.json`](../skills/_shared/settings.json) | Setting, default `repo`: the repo's rules and the harness decide. The maintainer saves `settings set shared byline human --machine` |
+| Claude Code's commit and PR bylines emptied | [`adapters/claude/settings/attribution.json`](../adapters/claude/settings/attribution.json) | `personal` group (part `global`) |
 | Claude guardrail: no `gh pr review`, no `gh auth token` | [`adapters/claude/settings/agent-identity.json`](../adapters/claude/settings/agent-identity.json) | `personal` group (part `global`) |
 | Codex guardrail: the agent never acts as the maintainer's login | [`adapters/codex/rules/agent-identity.rules`](../adapters/codex/rules/agent-identity.rules) | `personal` group (part `global`) |
 | Claude plugins the maintainer chose | [`adapters/claude/plugins.txt`](../adapters/claude/plugins.txt) | `personal` group (part `global`) |

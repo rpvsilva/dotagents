@@ -1,4 +1,5 @@
 {
+  "byline": { "shared": true },
   "max_parallel": { "shared": true },
   "tracker": { "shared": true },
   "labels": { "kind": "list", "default": [], "meaning": "Labels put on every issue it creates; empty: the repo's existing labels that fit." },

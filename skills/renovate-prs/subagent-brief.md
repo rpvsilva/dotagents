@@ -6,4 +6,4 @@ The extra brief for [fix-pr](../fix-pr/SKILL.md) on a unit of Renovate PRs (one 
 2. If nothing resolves: run the package manager's "why" command and report the blocking packages as **blocked**.
 3. Grep the app for the package's API and port it per the package's changelog / upgrade guide.
 
-Commit only the lock file plus code fixes. Add the resolved versions to your report.
+Commit only the lock file plus code fixes, under the [Setting's byline](../_shared/conventions.md#byline). Add the resolved versions to your report.

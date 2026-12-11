@@ -10,6 +10,15 @@ A path a skill or brief names is relative to the folder holding the file that na
 
 Run the `settings` core command, `settings list <skill>`, in the repo: the skill's **Settings**, one per line as `<skill>.<key> TAB <value> TAB <Level> TAB <meaning>`, already resolved across flag, repo, machine and default. Use them as they are; never read a settings file yourself. When it fails, relay its message and stop. Then read, if they exist: the skill's notes file (its Lessons inform your judgement), the repo's `AGENTS.md` (or `CLAUDE.md`), `CONTRIBUTING.md` and the PR template (`.github/pull_request_template.md`). A notes line stating a value the skill declares as a Setting is left over from before Settings existed: the Setting wins, and you tell the human that [configure](../configure/SKILL.md) can move the line. Note the **identity** for GitHub and tracker calls (e.g. a `GH_TOKEN` prefix for a bot account); with none named, use the current login. If the rules name a setup that is missing, stop and ask the human. Then note what the skill's step lists.
 
+## Byline
+
+The shared `byline` Setting says whose byline every commit, PR, issue, review, comment and reply carries. Read it with `settings get <skill> byline`; in a brief, `<skill>` is the skill that started you, and when `settings` is not found, it is `repo`.
+
+- `repo` (the default): the byline the repo's rules and your harness give it.
+- `human`: the **human's byline** alone: the text reads as written by the human you act for, its only author. Before you commit or post, strip a byline your harness adds for itself (a `Co-Authored-By` trailer, a "Generated with" footer, a session link).
+
+Either way the identity the rules name (a bot account, an App) still posts it; the byline is about the text.
+
 ## Subagents
 
 Start the named agent if your harness defines it, otherwise a general-purpose subagent told to follow the brief. Hand over the inputs the brief lists as **paths**, never summaries, so its read is not anchored on yours: the prompt is the brief's path, then one `<input>: <path>` line per input (the task, the run folder, the worktree, the report file), and never restates what those files hold. If your harness has no subagents, follow each brief yourself, one at a time, writing the same files.

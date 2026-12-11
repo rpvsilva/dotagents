@@ -29,7 +29,7 @@ Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, 
 
 5. **Approve.** Show the human: the epic's goal, each issue (title, blocked by, reused or new), the open questions with your assumed answers, and the path to `draft.md`. With more than about 10 issues, propose splitting into several epics. Wait for the answer; on a change, update `draft.md` and show it again. Done when the human approves.
 
-6. **Create** with the identity from step 1, in blocker order so each issue can name real numbers:
+6. **Create** with the identity from step 1, under the [Setting's byline](../_shared/conventions.md#byline), in blocker order so each issue can name real numbers:
    1. The epic as a parent issue.
    2. Each new issue, with `Blocked by #<n>` in its body and the labels from step 1. Write the body from the draft; keep the `Source` line.
    3. Link every issue (new and reused) as a sub-issue of the epic; on GitHub, `gh api -X POST repos/<owner>/<repo>/issues/<epic>/sub_issues -F sub_issue_id=<issue id>` (the `id`, not the number). Add native blocking links where the tracker has them (on GitHub, `gh api -X POST repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by -F issue_id=<blocker id>`); when that call fails, the body's `Blocked by` line stands alone.

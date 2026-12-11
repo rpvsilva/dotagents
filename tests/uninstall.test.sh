@@ -201,5 +201,16 @@ uninstall "$home" remote >/dev/null
 [ ! -L "$home/.agents/bin/remote-agent" ] || fail "uninstall remote kept its links"
 [ -z "$(dangling "$home")" ] || fail "uninstall remote left dangling links: $(dangling "$home")"
 
+# A Claude attribution byline the user changed survives install and uninstall; the one dotagents emptied goes.
+home="$SANDBOX/byline"
+mkdir -p "$home/.claude"
+echo '{"attribution": {"commit": "Assisted-by: me"}}' >"$home/.claude/settings.json"
+install "$home" claude personal
+jq -e '.attribution == {"commit": "Assisted-by: me", "pr": ""}' "$home/.claude/settings.json" >/dev/null ||
+  fail "install personal did not keep the user's commit byline and empty the PR one: $(cat "$home/.claude/settings.json")"
+uninstall "$home" claude personal >/dev/null
+jq -e '.attribution == {"commit": "Assisted-by: me"}' "$home/.claude/settings.json" >/dev/null ||
+  fail "uninstall personal did not keep the user's commit byline alone: $(cat "$home/.claude/settings.json")"
+
 [ "$fails" -eq 0 ] || { echo "uninstall.test.sh: $fails failure(s)"; exit 1; }
 echo "uninstall.test.sh: ok"
