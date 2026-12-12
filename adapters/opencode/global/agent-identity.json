@@ -1,0 +1,8 @@
+{
+  "permissions": [
+    {"action": "shell", "resource": "gh pr review *", "effect": "deny"},
+    {"action": "shell", "resource": "*=* gh pr review *", "effect": "deny"},
+    {"action": "shell", "resource": "gh auth token *", "effect": "deny"},
+    {"action": "shell", "resource": "*=* gh auth token *", "effect": "deny"}
+  ]
+}

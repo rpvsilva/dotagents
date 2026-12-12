@@ -30,7 +30,8 @@ yaml_frontmatter_fails() {
     end' "$@"
 }
 yaml_files=()
-for f in skills/*/SKILL.md adapters/claude/agents/*.md adapters/cursor/agents/*.md adapters/pi/agents/*.md; do [ -f "$f" ] && yaml_files+=("$f"); done
+for f in skills/*/SKILL.md adapters/claude/agents/*.md adapters/cursor/agents/*.md adapters/pi/agents/*.md \
+  adapters/opencode/agents/*.md; do [ -f "$f" ] && yaml_files+=("$f"); done
 while IFS= read -r bad; do [ -z "$bad" ] || fail "$bad"; done < <(yaml_frontmatter_fails "${yaml_files[@]}")
 # Negative case: an unquoted ": " in a description must be reported, by path.
 bad_yaml="$(mktemp -d)/bad.md"
@@ -202,7 +203,7 @@ while read -r bad; do fail "$bad"; done < <({
     }
   }' | sort)
 for n in $part_names $(jq -r 'keys[]' groups.json | tr -d '\r'); do
-  case "$n" in all | shared | claude | codex | cursor | pi) fail "$n: a part or group named as an install.sh tool word" ;; esac
+  case "$n" in all | shared | claude | codex | cursor | pi | opencode) fail "$n: a part or group named as an install.sh tool word" ;; esac
 done
 
 # Skills read Settings through ~/.agents/bin/settings, never from a notes file: a skill or brief line naming a
@@ -333,15 +334,41 @@ for h in adapters/*/hooks/*.json; do
   jq -e '[.. | .command? | strings | select(test("\\.agents/hooks/"))] | length > 0' "$h" >/dev/null 2>&1 || fail "$h: calls no script in ~/.agents/hooks/"
 done
 
-# Pi's hooks are extensions, adapters/pi/hooks/<hook>.ts: each one names its hook (`const HOOK = "<hook>"`), the
-# script it runs, which must exist as scripts/hooks/<hook>.sh.
-for h in adapters/pi/hooks/*.ts; do
+# Pi's hooks are extensions, adapters/pi/hooks/<hook>.ts, and OpenCode's plugins, adapters/opencode/hooks/<hook>.ts:
+# each one names its hook (`const HOOK = "<hook>"`), the script it runs, which must exist as scripts/hooks/<hook>.sh.
+for h in adapters/pi/hooks/*.ts adapters/opencode/hooks/*.ts; do
   [ -f "$h" ] || continue
   n="${h##*/}"
   n="${n%.ts}"
   [ -f "scripts/hooks/$n.sh" ] || fail "$h: no scripts/hooks/$n.sh for it to run"
   grep -qx "const HOOK = \"$n\";" "$h" || fail "$h: does not run its own hook (const HOOK = \"$n\";)"
 done
+
+# OpenCode's agent wrappers: each one is a subagent (`mode: subagent`) that denies the subagent action, and one whose
+# Claude wrapper disallows Edit denies edit inside the project and allows it only outside (`/*`, its output file). One
+# ruby call.
+oc_agents=()
+for f in adapters/opencode/agents/*.md; do [ -f "$f" ] && oc_agents+=("$f"); done
+if [ ${#oc_agents[@]} -gt 0 ] && command -v ruby >/dev/null 2>&1; then
+  while IFS= read -r bad; do [ -z "$bad" ] || fail "$bad"; done < <(ruby -ryaml -e '
+    def front(path)
+      lines = File.read(path, encoding: "UTF-8").lines.map(&:chomp)
+      stop = (1...lines.size).find { |i| lines[i] == "---" }
+      YAML.safe_load(lines[1...stop].join("\n")) rescue nil
+    end
+    ARGV.each do |path|
+      doc = front(path)
+      next puts("#{path}: no frontmatter") unless doc.is_a?(Hash)
+      rules = (doc["permissions"] || []).map { |r| r.is_a?(Hash) ? [r["action"], r["resource"], r["effect"]] : r }
+      puts "#{path}: not mode: subagent" unless doc["mode"] == "subagent"
+      puts "#{path}: does not deny subagent on *" unless rules.include?(["subagent", "*", "deny"])
+      claude = "adapters/claude/agents/#{File.basename(path)}"
+      ro = File.exist?(claude) && front(claude).is_a?(Hash) && front(claude)["disallowedTools"].to_s.split(/,\s*/).include?("Edit")
+      edit = rules.select { |r| r[0] == "edit" }
+      want = ro ? [["edit", "*", "deny"], ["edit", "/*", "allow"]] : []
+      puts "#{path}: edit rules #{edit.inspect}, want #{want.inspect} (its Claude wrapper #{ro ? "disallows" : "allows"} Edit)" unless edit == want
+    end' "${oc_agents[@]}")
+fi
 
 # Claude mods: install.sh links each folder of adapters/claude/mods/ into ~/.claude/skills/ beside the skills, so a
 # mod is named in its plugin.json as its folder, and no mod shares a name with a skill.

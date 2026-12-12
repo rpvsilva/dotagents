@@ -12,7 +12,7 @@ shift || true
 target="" dry=0 picked=""
 for a in "$@"; do
   case "$a" in
-    all | shared | claude | codex | cursor | pi)
+    all | shared | claude | codex | cursor | pi | opencode)
       [ -z "$target" ] || { echo "usage: $0 <install|uninstall> [the script's arguments, one tool word at most]" >&2; exit 1; }
       target="$a"
       ;;
@@ -88,7 +88,7 @@ draw() {
   act="$(short "$last")"
   [ "$room" -gt 3 ] || act=""
   [ "${#act}" -le "$room" ] || act="…${act:${#act}-room+1}"
-  printf '%s %s%s%s %s%-7s%s %s %s%d/%d%s  %s%s%s' "$CL" "$CY" "${frames[frame]}" "$R" "$B" "$section" "$R" \
+  printf '%s %s%s%s %s%-8s%s %s %s%d/%d%s  %s%s%s' "$CL" "$CY" "${frames[frame]}" "$R" "$B" "$section" "$R" \
     "$(bar)" "$D" "$steps" "$total" "$R" "$D" "$act" "$R"
 }
 
@@ -96,7 +96,7 @@ end_section() {
   [ -n "$section" ] || return 0
   local icon="${GR}✓$R"
   [ "$s_failed" -eq 0 ] || icon="${RD}✗$R"
-  printf '%s %s %s%-7s%s %s%s%s\n' "$CL" "$icon" "$B" "$section" "$R" "$D" "$(counts s_)" "$R"
+  printf '%s %s %s%-8s%s %s%s%s\n' "$CL" "$icon" "$B" "$section" "$R" "$D" "$(counts s_)" "$R"
   [ -z "$notes" ] || printf '%s' "$notes"
   local k
   for k in $kinds; do k="${k%%:*}"; eval "t_$k=\$((t_$k + s_$k)) s_$k=0"; done
@@ -113,11 +113,11 @@ line() {
     "") return ;;
     *" not found, skipping")
       end_section
-      printf '%s %s○ %-7s not found, skipped%s\n' "$CL" "$D" "${l%%:*}" "$R"
+      printf '%s %s○ %-8s not found, skipped%s\n' "$CL" "$D" "${l%%:*}" "$R"
       steps=$((steps + 1))
       return
       ;;
-    shared | claude | codex | cursor | pi)
+    shared | claude | codex | cursor | pi | opencode)
       end_section
       section="$l"
       draw

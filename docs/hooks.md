@@ -8,14 +8,14 @@ A **hook** runs at a moment like "before a shell command" or "when the session e
 
 | Hook | Its job | Tools |
 |---|---|---|
-| 🛑 [`guard-merge`](#-guard-merge) | Stops agents from merging, approving or pushing to `main` | Claude Code, Codex, Cursor, Pi |
-| 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor, Pi |
+| 🛑 [`guard-merge`](#-guard-merge) | Stops agents from merging, approving or pushing to `main` | Claude Code, Codex, Cursor, Pi, OpenCode |
+| 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor, Pi, OpenCode |
 | ✅ [`allow-task-cleanup`](#-allow-task-cleanup) | Approves deleting finished branches and worktrees | Claude Code |
 | 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code, Pi |
 
 > ⚠️ These are guardrails against mistakes, not a security boundary. You can still run anything yourself.
 
-How they're built: each hook's logic is one script in [`scripts/hooks/`](../scripts/hooks/), with shared code in `scripts/hooks/lib.sh`. Each tool wires it up with a small JSON snippet in `adapters/<tool>/hooks/`, calling it as `~/.agents/hooks/<name>.sh`. Each script's header comment gives its exact rules.
+How they're built: each hook's logic is one script in [`scripts/hooks/`](../scripts/hooks/), with shared code in `scripts/hooks/lib.sh`. Each tool wires it up with a small JSON snippet in `adapters/<tool>/hooks/`, calling it as `~/.agents/hooks/<name>.sh`. Pi and OpenCode have no hook config: their wiring is an extension or plugin, `adapters/<pi|opencode>/hooks/<name>.ts`, that sends each tool call to the script as Claude Code's hook JSON and blocks it on exit 2. Each script's header comment gives its exact rules.
 
 ## 🛑 `guard-merge`
 
@@ -41,7 +41,7 @@ Secret files are `.env*`, `*.pem`, `*.key`, SSH private keys, `.netrc`, `.aws/cr
 
 **Why:** what the agent never reads, it can't leak, and what's never committed doesn't haunt your git history.
 
-**Coverage:** Claude Code (shell, Read, Edit, Write, Grep), Codex (shell), Cursor (shell, file reads).
+**Coverage:** Claude Code (shell, Read, Edit, Write, Grep), Codex (shell), Cursor (shell, file reads), Pi (bash, read, edit, write, grep, find, ls), OpenCode (shell, read, edit, write, grep, glob).
 
 ## ✅ `allow-task-cleanup`
 
@@ -62,7 +62,7 @@ For anything else it has no opinion, and the tool asks you as usual.
 
 It runs in the background, prints nothing and never fails the session. Turn it off with the `telemetry` skill's `auto_save` Setting ([settings.md](settings.md)).
 
-**Claude Code and Pi only:** the other tools have no log extractor. Pi's extension runs it when a session ends ([Pi adapter](../adapters/pi/README.md)).
+**Claude Code and Pi only:** the other tools have no log extractor yet. Pi's extension runs it when a session ends ([Pi adapter](../adapters/pi/README.md)).
 
 ## ➕ Adding a hook
 

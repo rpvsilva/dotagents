@@ -3,11 +3,12 @@
 # environment and ~/.config/dotagents/mcp.env (KEY=value lines, sourced; never committed).
 # A server with an unset variable is skipped. Servers the file does not name are left alone.
 # Claude goes through `claude mcp`; Cursor's ~/.cursor/mcp.json and Pi's ~/.pi/agent/mcp.json are edited per server; Codex's
-# ~/.codex/config.toml gets one marked block, rewritten each run. Running it twice changes nothing.
-# Usage: scripts/mcp-servers.sh <claude|codex|cursor|pi> <servers.json> <backup-dir>
+# ~/.codex/config.toml gets one marked block, rewritten each run; OpenCode's ~/.config/opencode/opencode.json gets each
+# server under mcp.servers, in its own shape. Running it twice changes nothing.
+# Usage: scripts/mcp-servers.sh <claude|codex|cursor|pi|opencode> <servers.json> <backup-dir>
 set -euo pipefail
 
-usage="usage: mcp-servers.sh <claude|codex|cursor|pi> <servers.json> <backup-dir>"
+usage="usage: mcp-servers.sh <claude|codex|cursor|pi|opencode> <servers.json> <backup-dir>"
 tool="${1:?$usage}"
 list="${2:?$usage}"
 backup="${3:?$usage}"
@@ -91,6 +92,20 @@ install_json() {
     'reduce $s[] as $x (.; .mcpServers[$x.name] = ($x.server | del(.type)))' <<<"$current")"
 }
 
+# OpenCode 2 names a stdio server `local`, with the command and its args as one list and `environment` for env, and an
+# HTTP one `remote`, with url and headers (mcp.servers in its opencode.json). Every other key of the file stays.
+install_opencode() {
+  local file="$HOME/.config/opencode/opencode.json" current="{}"
+  [ -s "$file" ] && current="$(cat "$file")"
+  jq -e 'type == "object"' >/dev/null 2>&1 <<<"$current" || { echo "  $file: not a JSON object, left as is" >&2; return 1; }
+  write "$file" "$(jq --argjson s "$(jq -s . <<<"$ready")" '
+    reduce $s[] as $x (.; .mcp.servers[$x.name] = ($x.server | if .url then
+        {type: "remote", url} + (if .headers then {headers} else {} end)
+      else
+        {type: "local", command: ([.command] + (.args // []))} + (if .env then {environment: .env} else {} end)
+      end))' <<<"$current")"
+}
+
 begin="# >>> dotagents mcp: written by install.sh, edit mcp/servers.json instead >>>"
 end="# <<< dotagents mcp <<<"
 
@@ -116,6 +131,7 @@ case "$tool" in
   claude) install_claude ;;
   cursor) install_json "$HOME/.cursor/mcp.json" ;;
   pi) install_json "$HOME/.pi/agent/mcp.json" ;;
+  opencode) install_opencode ;;
   codex) install_codex ;;
   *) echo "$usage" >&2; exit 1 ;;
 esac

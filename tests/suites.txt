@@ -35,3 +35,4 @@ telemetry-save.test.sh scripts/hooks/telemetry-save.sh adapters/claude/hooks/tel
 protect-main.test.sh scripts/protect-main.sh
 pi-remote-runner.test.sh adapters/pi/remote-subagents/*
 pi-extensions.test.sh adapters/pi/hooks/* adapters/pi/global/* scripts/hooks/*
+opencode-plugins.test.sh adapters/opencode/hooks/* scripts/hooks/*

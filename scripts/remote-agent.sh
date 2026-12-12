@@ -250,7 +250,8 @@ usage() { usage_text >&2; exit 1; }
 # (adapters/codex/agents/<agent>.toml), or its OpenCode or Pi wrapper's frontmatter `model:` line
 # (adapters/<opencode|pi>/agents/<agent>.md, a provider/model name), so a remote run of it gets the same model. Empty
 # when the wrapper sets none or says `inherit`, and under opencode or pi when the agent has only a Claude wrapper (a
-# Claude wrapper's opus is no provider/model name; the Pi wrappers set no model, so a local run takes the session's);
+# Claude wrapper's opus is no provider/model name; the OpenCode and Pi wrappers set no model, so a local run takes the
+# session's);
 # fails on an agent with no wrapper for the harness (for opencode and pi: neither wrapper) or a model that is not a
 # plain name.
 agent_model() {

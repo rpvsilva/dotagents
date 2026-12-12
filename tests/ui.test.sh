@@ -28,12 +28,12 @@ cursor: ~/.cursor not found, skipping
 some config snippets, plugins or MCP servers were not installed, see above
 PLAIN
 )"
-grep -q "✓ shared  2 linked" <<<"$out" || fail "shared section not summed up: $out"
-grep -q "✗ claude  1 linked · 1 updated · 1 backed up · 1 unchanged · 1 failed" <<<"$out" || fail "claude section not summed up: $out"
+grep -q "✓ shared   2 linked" <<<"$out" || fail "shared section not summed up: $out"
+grep -q "✗ claude   1 linked · 1 updated · 1 backed up · 1 unchanged · 1 failed" <<<"$out" || fail "claude section not summed up: $out"
 grep -q "↺ backed up ~/.claude/CLAUDE.md" <<<"$out" || fail "backup not shown with ~: $out"
 grep -q "✗ plugin x@y: install failed" <<<"$out" || fail "failure not shown: $out"
 grep -q "↳ Failed to install plugin \"x@y\": boom" <<<"$out" || fail "CLI error not kept under its tool: $out"
-grep -q "○ codex   not found, skipped" <<<"$out" || fail "skipped tool not shown: $out"
+grep -q "○ codex    not found, skipped" <<<"$out" || fail "skipped tool not shown: $out"
 grep -q "Finished with problems" <<<"$out" || fail "failure not in summary: $out"
 grep -q "some config snippets" <<<"$out" || fail "closing line dropped: $out"
 
@@ -57,7 +57,7 @@ shared
 your original files are still in /home/me/.dotagents-backup; delete it once you no longer need them
 PLAIN
 )"
-grep -q "✓ claude  1 updated · 1 removed · 1 restored" <<<"$out" || fail "uninstall section not summed up: $out"
+grep -q "✓ claude   1 updated · 1 removed · 1 restored" <<<"$out" || fail "uninstall section not summed up: $out"
 grep -q "↺ restored ~/.claude/CLAUDE.md" <<<"$out" || fail "restore not shown with ~: $out"
 grep -q "✓ Uninstalled .* 1 updated · 2 removed · 1 restored$" <<<"$out" || fail "uninstall summary missing: $out"
 grep -q "your original files are still in ~/.dotagents-backup" <<<"$out" || fail "closing line dropped: $out"
@@ -78,7 +78,7 @@ cursor
 PLAIN
 )"
 grep -q "install · all · remote" <<<"$out" || fail "selection not in the title: $out"
-grep -q "✓ cursor  nothing to do" <<<"$out" || fail "a selection word was taken for a tool: $out"
+grep -q "✓ cursor   nothing to do" <<<"$out" || fail "a selection word was taken for a tool: $out"
 grep -q "· parts: _shared configure" <<<"$out" || fail "parts line not shown as a note: $out"
 grep -q "✓ Installed .* 2 linked$" <<<"$out" || fail "selective run not summed up: $out"
 out="$(view install epics claude <<<"shared")"

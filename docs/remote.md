@@ -134,7 +134,7 @@ The **harness** is the agent CLI the sandbox runs. The runner image ships all fo
 ~/.agents/bin/remote-agent setup   # pick "gateway", paste the URL and its key
 ```
 
-**Which model.** `--model` wins. Otherwise the run uses the model the agent's wrapper sets for that harness (`model:` in `adapters/claude/agents/<agent>.md`, `model =` in `adapters/codex/agents/<agent>.toml`, `model:` in `adapters/<opencode|pi>/agents/<agent>.md`), and then `remote.model`. OpenCode and Pi name models `provider/model` (`anthropic/claude-sonnet-5-5`). No OpenCode wrapper ships yet, and the Pi wrappers set no model (a local run takes the session's), so under `opencode` or `pi` set `remote.model`. A gateway often names models its own way, so `remote.models` renames them:
+**Which model.** `--model` wins. Otherwise the run uses the model the agent's wrapper sets for that harness (`model:` in `adapters/claude/agents/<agent>.md`, `model =` in `adapters/codex/agents/<agent>.toml`, `model:` in `adapters/<opencode|pi>/agents/<agent>.md`), and then `remote.model`. OpenCode and Pi name models `provider/model` (`anthropic/claude-sonnet-5-5`). The OpenCode and Pi wrappers set no model (a local run takes the session's), so under `opencode` or `pi` set `remote.model`. A gateway often names models its own way, so `remote.models` renames them:
 
 ```sh
 ~/.agents/bin/settings set remote models "opus=anthropic/claude-opus-5-5,sonnet=anthropic/claude-sonnet-5-5" --machine
