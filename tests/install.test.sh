@@ -18,10 +18,13 @@ assert_link() {
 
 # Prints the target of every symlink under $1, so two runs can be compared: the sorted paths, then their targets in
 # the same order, from one readlink for all (one each took seconds).
+# No shared temp file: the single-tool installs take snapshots in the background while the main flow takes its own.
 snapshot() {
-  find "$1" -type l | sort >"$SANDBOX/links"
-  cat "$SANDBOX/links"
-  tr '\n' '\0' <"$SANDBOX/links" | xargs -0 readlink
+  local links
+  links="$(find "$1" -type l | sort)"
+  [ -n "$links" ] || return 0
+  echo "$links"
+  tr '\n' '\0' <<<"$links" | xargs -0 readlink
 }
 
 run() { HOME="$1" DOTAGENTS_SKIP_PLUGINS=1 "$REPO/install.sh" "${@:2}"; }
