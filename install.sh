@@ -228,10 +228,15 @@ install_cursor() {
   if has mcp; then mcp cursor; fi
 }
 
+# The pi-subagents package Pi's subagents and remote runs need, at the version they are tested with.
+PI_SUBAGENTS="npm:pi-subagents@0.90.0"
+
 # Pi reads skills from ~/.agents/skills itself. It gets global/AGENTS.md and the agent-identity guardrail (an
 # extension) with global, an extension per hook (adapters/pi/hooks/<hook>.ts), the subagent wrappers as pi-subagents
 # agents, the MCP servers in ~/.pi/agent/mcp.json, and for remote-subagents the remote-runner agent that starts each
-# remote run in the background, since Pi's bash tool cannot (adapters/pi/README.md).
+# remote run in the background, since Pi's bash tool cannot (adapters/pi/README.md). With an agent or
+# remote-subagents, it runs `pi install` for pi-subagents when Pi's settings list none (DOTAGENTS_SKIP_PLUGINS, or no
+# pi command, prints the command instead); a failed install fails the run. uninstall.sh leaves the package installed.
 install_pi() {
   [ -d "$HOME/.pi/agent" ] || { echo "pi: ~/.pi/agent not found, skipping"; return; }
   echo "pi"
@@ -253,8 +258,18 @@ install_pi() {
   for f in "$REPO"/adapters/pi/agents/*.md; do f="${f##*/}"; if has "${f%.md}"; then need=1; fi; done
   [ -n "$need" ] || return 0
   jq -e 'any(.packages[]?; (if type == "object" then .source else . end) | tostring | startswith("npm:pi-subagents"))' \
-    "$HOME/.pi/agent/settings.json" >/dev/null 2>&1 ||
-    echo "  pi: subagents need pi-subagents: pi install npm:pi-subagents@0.90.0"
+    "$HOME/.pi/agent/settings.json" >/dev/null 2>&1 && return 0
+  local hint="pi install $PI_SUBAGENTS"
+  if [ -n "${DOTAGENTS_SKIP_PLUGINS:-}" ]; then
+    echo "  pi-subagents: skipped (DOTAGENTS_SKIP_PLUGINS); subagents need it: $hint"
+  elif ! command -v pi >/dev/null; then
+    echo "  pi-subagents: no pi command on PATH; subagents need it: $hint"
+  elif pi install "$PI_SUBAGENTS" </dev/null >/dev/null 2>&1; then
+    echo "  pi-subagents: installed $PI_SUBAGENTS"
+  else
+    echo "  pi-subagents: '$hint' failed; run it yourself"
+    failed=1
+  fi
 }
 
 case "$target" in

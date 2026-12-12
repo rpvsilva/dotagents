@@ -34,4 +34,4 @@
     task: "remote-agent-args: {\"name\": \"fix-login\", \"agent\": \"epic-implementer\"}\n<the brief>" })
   ```
 
-The agents need pi-subagents: `pi install npm:pi-subagents@0.90.0`. `install.sh pi` prints that line when it is missing. `uninstall.sh pi` removes every link above, and the entries it merged into `mcp.json` and pi-subagents' config, leaving the rest of those files as they were.
+The agents need pi-subagents. When an agent or `remote-subagents` is selected and Pi's settings list no pi-subagents, `install.sh pi` runs `pi install npm:pi-subagents@0.90.0`; a failed install fails the run. With `DOTAGENTS_SKIP_PLUGINS`, or no `pi` on `PATH`, it prints that command instead. `uninstall.sh pi` removes every link above, and the entries it merged into `mcp.json` and pi-subagents' config, leaving the rest of those files as they were. It leaves pi-subagents installed, since you may use it for agents of your own.

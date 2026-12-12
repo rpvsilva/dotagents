@@ -347,6 +347,31 @@ home="$SANDBOX/pisel"
   fail "install.sh pi pr-loop installed global, MCP or an extension"
 grep -q "pi install npm:pi-subagents" "$SANDBOX/pisel.out" || fail "install.sh pi pr-loop without pi-subagents gave no hint"
 
+# pi-subagents: without DOTAGENTS_SKIP_PLUGINS, install.sh runs `pi install` once (a stub pi logs its arguments and
+# lists the package in Pi's settings, as Pi does), and a second run installs nothing. A failing pi fails the run and
+# prints the command.
+mkdir -p "$SANDBOX/pibin"
+cat >"$SANDBOX/pibin/pi" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >>"$HOME/pi.log"
+[ -z "${PI_STUB_FAIL:-}" ] || exit 1
+echo "{\"packages\": [\"$2\"]}" >"$HOME/.pi/agent/settings.json"
+EOF
+chmod +x "$SANDBOX/pibin/pi"
+pirun() { HOME="$1" PATH="$SANDBOX/pibin:$PATH" "$REPO/install.sh" pi pr-loop 2>&1; }
+home="$SANDBOX/pipkg"
+mkdir -p "$home/.pi/agent"
+out="$(pirun "$home")" || fail "install.sh pi pr-loop with a stub pi exited non-zero: $out"
+[ "$(cat "$home/pi.log" 2>/dev/null)" = "install npm:pi-subagents@0.90.0" ] ||
+  fail "install.sh did not run pi install npm:pi-subagents@0.90.0: $(cat "$home/pi.log" 2>/dev/null)"
+grep -q "pi-subagents: installed" <<<"$out" || fail "install.sh did not say it installed pi-subagents: $out"
+pirun "$home" >/dev/null || fail "install.sh pi pr-loop, second run, exited non-zero"
+[ "$(wc -l <"$home/pi.log" | tr -d ' ')" = 1 ] || fail "install.sh ran pi install again: $(cat "$home/pi.log")"
+home="$SANDBOX/pipkg-fail"
+mkdir -p "$home/.pi/agent"
+if out="$(PI_STUB_FAIL=1 pirun "$home")"; then fail "install.sh passed when pi install failed"; fi
+grep -q "'pi install npm:pi-subagents@0.90.0' failed" <<<"$out" || fail "install.sh did not name the failed command: $out"
+
 # shared: ~/.agents only, no tool's folder.
 home="$SANDBOX/shared"
 assert_link "$home/.agents/skills/${skills[0]}" "$REPO/skills/${skills[0]}"
