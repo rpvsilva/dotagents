@@ -13,7 +13,7 @@
 
 🧩 14 skills · 🧑‍🤝‍🧑 9 subagents · 🪝 4 hooks · 🔌 2 MCP servers · ☁️ remote runs
 
-[What's included](#-whats-included) · [Install](#-install) · [Use](#-use) · [Docs](#-docs) · [Contributing](#-contributing)
+[Tool support](#-tool-support) · [What's included](#-whats-included) · [Install](#-install) · [Use](#-use) · [Docs](#-docs) · [Contributing](#-contributing)
 
 </div>
 
@@ -47,6 +47,37 @@ flowchart LR
 
 > [!TIP]
 > Terms like Setting, Lesson and Level have a precise meaning here: see [GLOSSARY.md](GLOSSARY.md).
+
+## 🧭 Tool support
+
+✅ works · 🟡 partly, or not yet proven by a real run · ❌ not available
+
+| Feature | Claude Code | Codex | Cursor | Pi |
+|---|:---:|:---:|:---:|:---:|
+| Skills | ✅ | ✅ | ❌ | ✅ |
+| Global instructions (`global/AGENTS.md`) | ✅ | ✅ | ❌ | ✅ |
+| Subagents | ✅ | ✅ | ✅ | ✅ ¹ |
+| MCP servers | ✅ | ✅ | ✅ | ✅ |
+| Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ❌ ² | ✅ |
+| `guard-merge` hook | ✅ | ✅ | ✅ | ✅ |
+| `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ |
+| `allow-task-cleanup` hook | ✅ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
+| Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ |
+| Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ |
+| Running as the remote harness | ✅ | ✅ | ❌ | ✅ |
+| Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ |
+| Plugins and mods | ✅ | ❌ | ❌ | ❌ |
+| Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ |
+
+1. Through [pi-subagents](https://github.com/nicobailon/pi-subagents), which `install.sh pi` installs.
+2. Cursor's deny list matches only a command's first word, so it cannot deny `gh pr review` without denying all of `gh`.
+3. Shell commands only: Codex's file tools are not checked.
+4. Shell commands and file reads: edits and writes are not checked.
+5. Not needed: Cursor's guard hooks already approve what they pass, Codex hooks cannot approve, and Pi never asks.
+6. `remote-agent` runs from any shell, but starting it from these tools is untested.
+7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
+
+How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## 📦 What's included
 
