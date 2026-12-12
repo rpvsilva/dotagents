@@ -19,7 +19,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-TOOL_WORDS = ("claude", "codex", "cursor")
+TOOL_WORDS = ("claude", "codex", "cursor", "pi")
 # The caller's variables a tool sees, besides the auth vars it names: the rest is set per run.
 PASS_THROUGH = ("LANG", "TMPDIR")
 REDACTED = b"[redacted]"
