@@ -2,7 +2,8 @@
 # Loads OpenCode's dotagents plugins (adapters/opencode/hooks/*.ts) under node with a stub plugin context, in a
 # throwaway $HOME whose ~/.agents/hooks links the real hook scripts, and fires `execute.before` events at them: which
 # calls they reject, with what reason, the folder the hook judges (the call's workdir, else the session's), and that a
-# hook that cannot run rejects nothing. Without node 22.6+ (which runs .ts) it is skipped.
+# hook that cannot run rejects nothing; and that telemetry-save hands the hook each top-level session whose run ends.
+# Without node 22.6+ (which runs .ts) it is skipped.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -92,6 +93,43 @@ check adapters/opencode/hooks/guard-merge.ts \
   "$P	shell	{\"command\": \"gh pr merge 1\", \"workdir\": \"$G\"}" "block: guard-merge:" \
   "$G	shell	{\"command\": \"gh pr merge 1\", \"workdir\": \"$P\"}" "allow" \
   "$G	read	{\"path\": \"x\"}" "allow"
+
+# telemetry-save: on each end of a top-level session's run it hands the hook the database and the session as SessionEnd
+# JSON with .tool "opencode"; a subagent's session, another event, and a session that cannot be read run nothing. A
+# stub hook appends what it got, one line per call.
+cat >"$SANDBOX/events.mjs" <<'EOF'
+const plugin = (await import(process.argv[2])).default;
+const sessions = {
+  ses_root: { id: "ses_root", location: { directory: "/w/root" } },
+  ses_kid: { id: "ses_kid", parentID: "ses_root", location: { directory: "/w/root" } },
+};
+const events = [
+  { type: "session.execution.started", data: { sessionID: "ses_root" } },
+  { type: "session.execution.succeeded", data: { sessionID: "ses_kid" } },
+  { type: "session.execution.succeeded", data: { sessionID: "ses_root" } },
+  { type: "session.execution.succeeded", data: { sessionID: "ses_gone" } },
+  { type: "session.execution.interrupted", data: { sessionID: "ses_root" } },
+];
+let ended;
+const finished = new Promise((resolve) => (ended = resolve));
+const dispose = await plugin.setup({
+  location: { directory: "/w" },
+  session: { get: async ({ sessionID }) => { if (!sessions[sessionID]) throw new Error("no session"); return sessions[sessionID]; } },
+  event: { subscribe: async function* () { for (const e of events) yield e; ended(); } },
+});
+await finished;
+await new Promise((resolve) => setTimeout(resolve, 200));
+await dispose?.();
+EOF
+rm "$home/.agents/hooks/telemetry-save.sh"
+printf '#!/usr/bin/env bash\ncat >>"%s"; echo >>"%s"\n' "$SANDBOX/telemetry.got" "$SANDBOX/telemetry.got" >"$home/.agents/hooks/telemetry-save.sh"
+chmod +x "$home/.agents/hooks/telemetry-save.sh"
+HOME="$home" XDG_DATA_HOME="$SANDBOX/data" node ${node_args[@]+"${node_args[@]}"} --no-warnings "$SANDBOX/events.mjs" \
+  "$REPO/adapters/opencode/hooks/telemetry-save.ts" || fail "telemetry-save: node failed"
+want='{"transcript_path":"'"$SANDBOX"'/data/opencode/opencode.db","session_id":"ses_root","cwd":"/w/root","tool":"opencode"}'
+[ "$(jq -c . "$SANDBOX/telemetry.got" 2>/dev/null)" = "$want"$'\n'"$want" ] ||
+  fail "telemetry-save: the hook got $(cat "$SANDBOX/telemetry.got" 2>/dev/null), want two of $want"
+rm "$home/.agents/hooks/telemetry-save.sh"
 
 # A hook script that is missing rejects nothing, as in Claude Code.
 rm "$home/.agents/hooks/guard-secrets.sh"

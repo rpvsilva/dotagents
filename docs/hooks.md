@@ -11,7 +11,7 @@ A **hook** runs at a moment like "before a shell command" or "when the session e
 | 🛑 [`guard-merge`](#-guard-merge) | Stops agents from merging, approving or pushing to `main` | Claude Code, Codex, Cursor, Pi, OpenCode |
 | 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor, Pi, OpenCode |
 | ✅ [`allow-task-cleanup`](#-allow-task-cleanup) | Approves deleting finished branches and worktrees | Claude Code |
-| 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code, Pi |
+| 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code, Pi, OpenCode |
 
 > ⚠️ These are guardrails against mistakes, not a security boundary. You can still run anything yourself.
 
@@ -62,7 +62,7 @@ For anything else it has no opinion, and the tool asks you as usual.
 
 It runs in the background, prints nothing and never fails the session. Turn it off with the `telemetry` skill's `auto_save` Setting ([settings.md](settings.md)).
 
-**Claude Code and Pi only:** the other tools have no log extractor yet. Pi's extension runs it when a session ends ([Pi adapter](../adapters/pi/README.md)).
+**Claude Code, Pi and OpenCode only:** the other tools have no log extractor yet. Pi's extension runs it when a session ends ([Pi adapter](../adapters/pi/README.md)), and OpenCode's plugin each time a top-level session's run ends, saving over the last one ([OpenCode adapter](../adapters/opencode/README.md)).
 
 ## ➕ Adding a hook
 

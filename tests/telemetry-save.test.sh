@@ -109,6 +109,43 @@ else
   fail "pi save: $saved never appeared"
 fi
 
+# A payload with .tool "opencode" is measured by OpenCode's extractor (adapters/opencode/telemetry/extract.py): its
+# .transcript_path is OpenCode's database, and the saved file is named after .session_id. A session id that is not a
+# safe name saves nothing, even with a database named safely.
+h="$(home opencode)"
+db="$SANDBOX/opencode.db"
+python3 -I - "$db" <<'EOF'
+import json, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.executescript("""
+create table session_v2 (id text primary key, parent_id text, directory text, version text, agent text,
+  time_created integer, time_updated integer);
+create table session_message (id text primary key, session_id text, type text, seq integer, data text);
+create table session_part (message_id text, session_id text, ordinal integer, type text, data text);
+""")
+t = 1797079880000
+c.execute("insert into session_v2 values ('ses_oc', null, '/w', '2.5.1', null, ?, ?)", (t, t))
+c.execute("insert into session_message values ('m1', 'ses_oc', 'user', 1, ?)", (json.dumps({"time": {"created": t}, "text": "hi"}),))
+c.execute("insert into session_message values ('m2', 'ses_oc', 'assistant', 2, ?)", (json.dumps(
+    {"time": {"created": t + 1000}, "model": {"id": "m"}, "tokens": {"input": 1, "output": 1}}),))
+c.execute("insert into session_part values ('m2', 'ses_oc', 0, 'tool', ?)", (json.dumps(
+    {"type": "tool", "id": "call_0", "name": "shell", "state": {"status": "completed", "input": {"command": "ls"}},
+     "time": {"completed": t + 2000}}),))
+c.commit()
+EOF
+quiet "$h" "$(payload "$db" | jq '.session_id = "ses_oc" | .tool = "opencode"')" "opencode save"
+saved="$h/.agents/telemetry/ses_oc.json"
+if wait_for '[ -s "$saved" ]'; then
+  jq -e '.tool == "opencode" and .sessionId == "ses_oc" and .spans[0].tools == {"Bash": 1}' "$saved" >/dev/null \
+    || fail "opencode save: not OpenCode's run: $(jq -c '{tool, sessionId}' "$saved")"
+else
+  fail "opencode save: $saved never appeared"
+fi
+quiet "$h" "$(payload "$db" | jq '.session_id = "../x" | .tool = "opencode"')" "opencode unsafe id"
+sleep 1
+[ ! -e "$h/.agents/telemetry/opencode.json" ] && [ "$(find "$h/.agents/telemetry" -name '*.json' | wc -l | tr -d ' ')" = 1 ] ||
+  fail "opencode unsafe id: saved $(ls "$h/.agents/telemetry")"
+
 # The real extractor is found from the hook's own place in the repo whether the hook is run through a per-file link
 # (above), through an old folder link, or from the repo itself.
 h="$(home folder folder)"

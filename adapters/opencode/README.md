@@ -9,8 +9,16 @@
   - Each one is a V2 plugin (`export default { id, setup }`). Its `setup` hooks `execute.before`, which runs before every tool call.
   - It sends the call to `~/.agents/hooks/<hook>.sh` as Claude Code's hook JSON: `.tool_input.command` for `shell`, and the `path` of `read`, `edit`, `write`, `grep` and `glob` as `.tool_input.file_path`. `.cwd` is the call's `workdir`, else the session's folder.
   - When the script exits 2, the plugin throws, which rejects the call with the script's stderr as the reason. Any other exit, or a script that cannot run, lets the call through.
-  - `guard-merge` and `guard-secrets` are wired. `allow-task-cleanup` has no OpenCode twin: it answers Claude Code's approval prompt, and OpenCode's default agents allow every call.
+  - `guard-merge`, `guard-secrets` and `telemetry-save` are wired. `allow-task-cleanup` has no OpenCode twin: it answers Claude Code's approval prompt, and OpenCode's default agents allow every call.
   - MCP tools run through Code Mode's `execute` tool and are not checked, as on Pi.
+  - `telemetry-save.ts` subscribes to the session events instead. Each time a top-level session's run ends (`session.execution.succeeded`, `.failed` or `.interrupted`), it sends `~/.agents/hooks/telemetry-save.sh` OpenCode's database as `.transcript_path`, with `.session_id`, `.cwd` (the session's folder) and `.tool` `opencode`. A session that runs again is saved again, over its file. A subagent's session is skipped: its root's save measures it.
+- **`telemetry/extract.py`** (the `telemetry` skill): OpenCode's extractor, with the Claude extractor's options and output, plus `--db`. It reads a session from OpenCode's SQLite database (`~/.local/share/opencode/opencode.db`, under `$XDG_DATA_HOME` when set), rewrites it into Claude's log shapes, and measures it with `adapters/claude/telemetry/extract.py`'s code.
+  - It reads only the session tables (`session_v2`, `session_message`, `session_part`), through a read-only connection. The same file holds OpenCode's credentials.
+  - With no `--session`, it measures the running session (`OPENCODE_SESSION_ID`, which OpenCode sets in its shell; from a subagent, its root's), else the newest top-level session in `--cwd`.
+  - A `skill` message (a skill you activated) starts a span, and so does the model's `skill` call or its `read` of a `skills/<name>/SKILL.md`.
+  - OpenCode's tools take Claude's names (`shell` Bash, `read` Read, `glob` Glob, `subagent` Agent, `skill` Skill, ...), so reports and `analyse.py` read both alike.
+  - Each session whose `parent_id` is the run's, or one of its subagents', counts as a subagent of the `subagent` call whose result names it.
+  - Each assistant message is a turn. Its tokens are priced by `skills/telemetry/pricing.json` under the model's bare id, with reasoning tokens counted as output; a model with no row shows `unknown`.
 - **`agents/*.md`**: one OpenCode agent per subagent (`mode: subagent`), linked into `~/.config/opencode/agents/`.
   - Like the other tools' wrappers, each one only points at its brief in `~/.agents/skills/`.
   - The body becomes the agent's system prompt and replaces OpenCode's base prompt, as a Claude Code subagent's does. The global and project instructions and the skills list are still added.
@@ -27,4 +35,4 @@ OpenCode also reads an `opencode.jsonc` of yours beside `opencode.json`, so `ins
 
 `uninstall.sh opencode` removes every link above. From `opencode.json` it removes only the rules and servers it merged, and leaves the rest as it was.
 
-Not wired yet: telemetry (an extractor for OpenCode's SQLite sessions, and a save on session end) and evals.
+Not wired yet: evals.
