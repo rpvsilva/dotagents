@@ -100,6 +100,13 @@
       "cacheRead": 0.1,
       "cacheWrite5m": 1.25,
       "cacheWrite1h": 2
+    },
+    "qwen3-8-27b": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite5m": 0,
+      "cacheWrite1h": 0
     }
   }
 }

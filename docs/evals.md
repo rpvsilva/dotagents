@@ -101,7 +101,7 @@ It runs each named case, or every case with `--all`, against dotagents at a comm
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--tool` | required | The tool adapter in `evals/_runner/adapters/`: `claude`, `codex` ([Codex](#codex)) or `cursor` ([Cursor](#cursor)). With `--remote`, `claude` only. |
+| `--tool` | required | The tool adapter in `evals/_runner/adapters/`: `claude`, `codex` ([Codex](#codex)), `cursor` ([Cursor](#cursor)) or `pi` ([Pi](#pi)). With `--remote`, `claude` only. |
 | `--ref` | required | The git ref to test, resolved to its commit. Only committed refs: the run extracts it with `git archive`, so uncommitted changes are not in it. |
 | `--runs` | the case's `runs` | How many times each case runs, at least 1. |
 | `--model` | the case's `model` | Overrides the model of every case, as a full ID (an alias fails). Required on a tool whose adapter does not run the case's Claude model. |
@@ -130,7 +130,7 @@ That is the case, the run number, `pass` or `fail`, the cost (`unknown` when it 
 
 ### Auth
 
-The tool authenticates from env vars only, the ones its adapter names: `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` for Claude Code, `CODEX_API_KEY` for Codex, `CURSOR_API_KEY` for Cursor. They reach the tool's process and nothing else: not its argv, not the checks, and not a saved file, where every value is replaced by `[redacted]`. No credentials file is copied into the run.
+The tool authenticates from env vars only, the ones its adapter names: `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` for Claude Code, `CODEX_API_KEY` for Codex, `CURSOR_API_KEY` for Cursor, `GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` for Pi. They reach the tool's process and nothing else: not its argv, not the checks, and not a saved file, where every value is replaced by `[redacted]`. No credentials file is copied into the run.
 
 A local run started with none of its adapter's vars set reads them from `~/.config/dotagents/remote.env` (`$XDG_CONFIG_HOME/dotagents` when set), where `remote-agent setup` keeps the Claude token, so a machine set up for remote runs needs no export. They are set in the runner's process only, never your shell, and reach the tool and the redaction as an exported var would; `run.py` prints `auth: <vars> from <path>`, never a value. An exported var wins over the file, and a file another user owns or group or others may read is not read (`chmod 600` it, as `remote-agent setup` writes it).
 
@@ -229,6 +229,25 @@ CURSOR_API_KEY=... python3 -I evals/run.py --tool cursor --ref main --model gpt-
 - **A tool error**: a run whose stream has no `result` event (killed, crashed or cut off) or whose `result` has `is_error: true` is saved with `error: tool`.
 
 Not yet proven by a real run, only by Cursor's docs and `cursor-agent --help` and by hand-written transcripts: the flags `--force`, `--trust` and `--workspace`, the event shapes above, the subagent tool names, and whether headless `-p` loads the skills installed in the run's home at all. Until the first manual run settles that, a Cursor result says how the model did without the skill as readily as with it. The first real run confirms them, or fixes the adapter.
+
+### Pi
+
+`--tool pi` runs the same cases, checks unchanged, on Pi's headless mode, `pi -p --mode json`, through `evals/_runner/adapters/pi.py`:
+
+```bash
+python3 -I evals/run.py --tool pi --ref main --model qwen3-8-27b configure/repo-two-agents
+```
+
+- **`--model` is required**, as a bare model ID: the results are filed under it, so it holds no `/`.
+- **Provider**: when the Setting `remote.base_url` is set, every run goes through that gateway, as a remote Pi run does. The adapter writes a `gateway` provider into the run's `~/.pi/agent/models.json` (that URL, the API `remote.gateway_api` names, the key from `GATEWAY_API_KEY`) and passes `--provider gateway`, under which Pi takes any model ID. Without it, Pi's own providers resolve the ID, with `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+- **Auth**: `GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, read from `remote.env` when none is exported, as in [Auth](#auth). `GATEWAY_API_KEY` is `remote.credential`'s default name; a gateway key kept under another name is not read.
+- **Home**: the adapter makes `~/.pi/agent` in the run's home, with that provider and, when this machine has pi-subagents installed, a copy of it (`~/.pi/agent/npm`, listed in the home's `settings.json`), so the case's subagents run as in a real session. Then `install.sh pi <parts>` installs the case's parts. Without pi-subagents, a skill that starts subagents falls back to working alone.
+- **Caps**: Pi has no turn or cost cap flag, so only `secs` stops a run, by `capped`; `turns` and `cost_usd` are checked after the run ([Caps](#caps)). `turns` counts the assistant messages that did not fail; `duration_s` is the run's wall time.
+- **Tokens**: each assistant message's `usage` under its model, plus each subagent's from the `subagent` tool result (`details.results[].usage`, under the bare ID of its `provider/id` model). Pi's `cacheWrite` counts as `cacheWrite5m`. A model [`pricing.json`](../skills/telemetry/pricing.json) has no row for leaves the cost `unknown`.
+- **Model and version**: the results are filed under `--model`; the events name no Pi version, so `tool_version` is `null`.
+- **Subagents**: each child a `subagent` tool result names, else one per `subagent` call. When the skill lists `agents` and the run started none, `subagents` is `fallback`, as for [Codex](#codex).
+- **Final answer**: the text of the run's last assistant message holding any.
+- **A tool error**: Pi exits 0 even when every model call failed, so the error is read from the events. A run is saved with `error: tool` when its last assistant message stopped on `error` or `aborted`, its retries ended failed, its `agent_settled` event says aborted, or it has no `agent_settled` (killed or cut off). An error message naming HTTP 401 makes it `error: auth`.
 
 ### Remote
 
