@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.1.0](https://github.com/rpvsilva/dotagents/compare/v1.0.0...v1.1.0) (2026-12-12)
+
+
+### Features
+
+* **evals:** run eval cases on Pi ([#622](https://github.com/rpvsilva/dotagents/issues/622)) ([7fb81fb](https://github.com/rpvsilva/dotagents/commit/7fb81fb6dc7e752de7b8860ea2c697771f9e19e2))
+* **opencode:** wire global instructions, hooks, subagents and MCP servers for OpenCode ([#624](https://github.com/rpvsilva/dotagents/issues/624)) ([91bcee2](https://github.com/rpvsilva/dotagents/commit/91bcee2eda0694ec726ebdcc885cdccaf2aa0390))
+* **pi:** install pi-subagents from install.sh when an agent needs it ([#621](https://github.com/rpvsilva/dotagents/issues/621)) ([63d19d9](https://github.com/rpvsilva/dotagents/commit/63d19d9eed816746956d2df31f1f5dead98c2cd5))
+* **pi:** run remote-subagents from Pi through pi-subagents ([#618](https://github.com/rpvsilva/dotagents/issues/618)) ([20f1d91](https://github.com/rpvsilva/dotagents/commit/20f1d913c119bd1eba518d41788b8a1224045d78))
+* **pi:** save and report Pi sessions in telemetry ([#620](https://github.com/rpvsilva/dotagents/issues/620)) ([a43660a](https://github.com/rpvsilva/dotagents/commit/a43660a03ef862ccb9a840cec7164fa114aa2906))
+* **pi:** wire global instructions, hooks, subagents and MCP servers for Pi ([#619](https://github.com/rpvsilva/dotagents/issues/619)) ([c496813](https://github.com/rpvsilva/dotagents/commit/c49681363a30b05068dc2d2baa3990b8c14ccd30))
+* **remote:** find the cluster's warm pool, so setup no longer asks for it ([#609](https://github.com/rpvsilva/dotagents/issues/609)) ([d6a5cec](https://github.com/rpvsilva/dotagents/commit/d6a5cecba409bb7f6ee076172b394e43621afe5b))
+* **skills:** a shared byline Setting for commits, PRs, issues and comments ([#615](https://github.com/rpvsilva/dotagents/issues/615)) ([cc1f2f1](https://github.com/rpvsilva/dotagents/commit/cc1f2f1d9d2e5e8c7c012e0f60cdf450aa7e9da2))
+
+
+### Bug fixes
+
+* **scripts:** keep the live ruleset's extra approval for unattributed changes ([#617](https://github.com/rpvsilva/dotagents/issues/617)) ([981cced](https://github.com/rpvsilva/dotagents/commit/981cced3f182f3eeb2b07861d30810ef42c68650))
+* **scripts:** let the gate run on pull_request_target again through an Actions policy ([#616](https://github.com/rpvsilva/dotagents/issues/616)) ([6b529ed](https://github.com/rpvsilva/dotagents/commit/6b529ede9fd0a52b380c726e83e5f02ca311ae0b))
+
+
+### Documentation
+
+* compare what each tool supports in a README table ([#623](https://github.com/rpvsilva/dotagents/issues/623)) ([d95b63e](https://github.com/rpvsilva/dotagents/commit/d95b63ec89a5a20d6603a44abd9478f36cc0f5d0))
+
+
+### Chores
+
+* **ci:** update github actions to v3.4.0 ([#612](https://github.com/rpvsilva/dotagents/issues/612)) ([baa46a3](https://github.com/rpvsilva/dotagents/commit/baa46a32b5e253874b1e09442483e7c57c58f5eb))
+
 ## 1.0.0 (2026-11-26)
 
 
