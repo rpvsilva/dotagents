@@ -18,14 +18,14 @@ Nothing gets clobbered. Before replacing a real file, `install.sh` moves it to `
 ```sh
 ./install.sh                    # every tool, every group, the maintainer's `personal` example included
 ./install.sh shared             # only ~/.agents/
-./install.sh claude             # shared + Claude Code (likewise codex, cursor, pi)
+./install.sh claude             # shared + Claude Code (likewise codex, cursor, pi, opencode)
 ./install.sh pr-loop remote     # only these groups (or parts), on every tool
 ./install.sh claude safety-hooks
 ```
 
 How the words work:
 - Order doesn't matter.
-- **Tool words** (`all`, `shared`, `claude`, `codex`, `cursor`, `pi`) pick the tools. One at most.
+- **Tool words** (`all`, `shared`, `claude`, `codex`, `cursor`, `pi`, `opencode`) pick the tools. One at most.
 - **Every other word** is a **group** (from `groups.json`) or a **part** (see `scripts/parts.sh list`).
 - An unknown word, or a second tool word, prints the usage and exits 1.
 
@@ -59,20 +59,21 @@ About `~/.agents/hooks/`: it's a real folder holding one link per file. `lib.sh`
 
 **Adapters** hold the tool-only pieces: subagent wrappers, hook wiring and rules. They live in `adapters/<tool>/`, and each adapter's README says exactly where its files go.
 
-| What | Claude Code | Codex | Cursor | Pi |
-|---|---|---|---|---|
-| Global instructions (`global/AGENTS.md`) | link: `~/.claude/CLAUDE.md` | link: `~/.codex/AGENTS.md` | not wired yet | link: `~/.pi/agent/AGENTS.md` |
-| Skills | link: `~/.claude/skills/<skill>` | reads `~/.agents/skills` | not wired yet | reads `~/.agents/skills` |
-| Subagents | link: `~/.claude/agents/*.md` | link: `~/.codex/agents/*.toml` | link: `~/.cursor/agents/*.md` | link: `~/.pi/agent/agents/*.md` (needs pi-subagents) |
-| Hooks | merge: `~/.claude/settings.json` | merge: `~/.codex/hooks.json` | merge: `~/.cursor/hooks.json` | link: an extension per hook in `~/.pi/agent/extensions/` |
-| Guardrails | merge: `~/.claude/settings.json` | link: `~/.codex/rules/` | none (see adapter) | link: `~/.pi/agent/extensions/agent-identity.ts` |
-| MCP servers | `claude mcp add-json` | marked block in `~/.codex/config.toml` | merge: `~/.cursor/mcp.json` | merge: `~/.pi/agent/mcp.json` |
-| Plugins and mods | `claude plugin install`; mods linked into `~/.claude/skills/` | none | none | none |
+| What | Claude Code | Codex | Cursor | Pi | OpenCode |
+|---|---|---|---|---|---|
+| Global instructions (`global/AGENTS.md`) | link: `~/.claude/CLAUDE.md` | link: `~/.codex/AGENTS.md` | not wired yet | link: `~/.pi/agent/AGENTS.md` | link: `~/.config/opencode/AGENTS.md` |
+| Skills | link: `~/.claude/skills/<skill>` | reads `~/.agents/skills` | not wired yet | reads `~/.agents/skills` | reads `~/.agents/skills` and `~/.claude/skills` |
+| Subagents | link: `~/.claude/agents/*.md` | link: `~/.codex/agents/*.toml` | link: `~/.cursor/agents/*.md` | link: `~/.pi/agent/agents/*.md` (needs pi-subagents) | link: `~/.config/opencode/agents/*.md` |
+| Hooks | merge: `~/.claude/settings.json` | merge: `~/.codex/hooks.json` | merge: `~/.cursor/hooks.json` | link: an extension per hook in `~/.pi/agent/extensions/` | link: a plugin per hook in `~/.config/opencode/plugins/` |
+| Guardrails | merge: `~/.claude/settings.json` | link: `~/.codex/rules/` | none (see adapter) | link: `~/.pi/agent/extensions/agent-identity.ts` | merge: `permissions` in `~/.config/opencode/opencode.json` |
+| MCP servers | `claude mcp add-json` | marked block in `~/.codex/config.toml` | merge: `~/.cursor/mcp.json` | merge: `~/.pi/agent/mcp.json` | merge: `mcp.servers` in `~/.config/opencode/opencode.json` |
+| Plugins and mods | `claude plugin install`; mods linked into `~/.claude/skills/` | none | none | none | none |
 
-Adapter details: [Claude Code](../adapters/claude/README.md), [Codex](../adapters/codex/README.md), [Cursor](../adapters/cursor/README.md), [Pi](../adapters/pi/README.md).
+Adapter details: [Claude Code](../adapters/claude/README.md), [Codex](../adapters/codex/README.md), [Cursor](../adapters/cursor/README.md), [Pi](../adapters/pi/README.md), [OpenCode](../adapters/opencode/README.md).
 
 Things that might surprise you:
-- Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist.
+- Codex, Cursor, Pi and OpenCode are skipped when `~/.codex`, `~/.cursor`, `~/.pi/agent` or `~/.config/opencode` doesn't exist.
+- OpenCode's MCP servers and guardrail rules go into `~/.config/opencode/opencode.json`, beside any `opencode.jsonc` of yours: OpenCode reads both.
 - Pi's subagents, and its remote runs (`remote-runner`, which starts each one in the background), need [pi-subagents](https://github.com/nicobailon/pi-subagents). When it is missing, `install.sh pi` runs `pi install npm:pi-subagents@0.90.0`; with `DOTAGENTS_SKIP_PLUGINS`, or no `pi` on `PATH`, it prints that command instead. `uninstall.sh` leaves it installed.
 - Codex ignores new or changed hooks until you trust them with `/hooks` in Codex.
 - Claude plugins and MCP servers are skipped when `claude` isn't on `PATH`, or when `DOTAGENTS_SKIP_PLUGINS` is set.
@@ -85,14 +86,14 @@ Things that might surprise you:
 
 ```sh
 ./uninstall.sh --dry-run          # print what would change (`would ...` lines), change nothing
-./uninstall.sh                    # everything; or one tool: uninstall.sh claude|codex|cursor|pi
+./uninstall.sh                    # everything; or one tool: uninstall.sh claude|codex|cursor|pi|opencode
 ./uninstall.sh pr-loop            # only a group or part, keeping what other installed parts require
 ./uninstall.sh --purge            # also delete ~/.config/dotagents (secrets, Settings), ~/.agents/telemetry and ~/.agents/runs
 ```
 
 > 💡 Start with `--dry-run`. It's free and it shows you everything first.
 
-Words work as they do for `install.sh`, except the tool words are `all`, `claude`, `codex`, `cursor` and `pi`. `shared` is refused, since the shared `~/.agents/` links only go with `all`. `--purge` applies to a full uninstall only.
+Words work as they do for `install.sh`, except the tool words are `all`, `claude`, `codex`, `cursor`, `pi` and `opencode`. `shared` is refused, since the shared `~/.agents/` links only go with `all`. `--purge` applies to a full uninstall only.
 
 It touches only what `install.sh` put there:
 - **Links:** removes every link into this repo (or, for Claude skills, into `~/.agents/skills/`), stale ones included. Your own links and files stay. A file `install.sh` moved aside is copied back from `~/.dotagents-backup/`.

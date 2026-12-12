@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Symlink this repo into each AI tool's config folders.
-# Usage: ./install.sh [all|shared|claude|codex|cursor|pi] [<group>|<part>...]   (default: all tools, every part)
+# Usage: ./install.sh [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...]   (default: all tools, every part)
 #        ./install.sh --version   (this checkout's release, from VERSION; see docs/releases.md)
 # Words come in any order: a tool word picks the tools, every other word a group or part (scripts/parts.sh list,
 # groups.json). A selection installs those parts, core and every part they require, and nothing else; installs add up.
@@ -11,7 +11,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: $0 [all|shared|claude|codex|cursor|pi] [<group>|<part>...] | --version"; exit 1; }
+usage() { echo "usage: $0 [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...] | --version"; exit 1; }
 
 # The release this checkout is: VERSION, plus +<short sha> when HEAD is not that release's tag v<VERSION> (commits past
 # it, or no release yet: 0.0.0). A copy without git, such as a release's source archive, prints VERSION alone.
@@ -30,7 +30,7 @@ fi
 target="" words=()
 for w in "$@"; do
   case "$w" in
-    all | shared | claude | codex | cursor | pi) [ -z "$target" ] || usage; target="$w" ;;
+    all | shared | claude | codex | cursor | pi | opencode) [ -z "$target" ] || usage; target="$w" ;;
     *) words+=("$w") ;;
   esac
 done
@@ -272,13 +272,33 @@ install_pi() {
   fi
 }
 
+# OpenCode 2 reads skills from ~/.agents/skills and ~/.claude/skills itself (a skill in both is listed once). It gets
+# global/AGENTS.md and the agent-identity guardrail (deny rules merged into the `permissions` of opencode.json) with
+# global, a plugin per hook (adapters/opencode/hooks/<hook>.ts), the subagent wrappers in ~/.config/opencode/agents/,
+# and the MCP servers in opencode.json's mcp.servers (adapters/opencode/README.md).
+install_opencode() {
+  local dir="$HOME/.config/opencode"
+  [ -d "$dir" ] || { echo "opencode: ~/.config/opencode not found, skipping"; return; }
+  echo "opencode"
+  # The MCP servers go first: a new opencode.json is then made private, as it may hold their filled secrets.
+  if has mcp; then mcp opencode; fi
+  if has global; then
+    link "$REPO/global/AGENTS.md" "$dir/AGENTS.md"
+    "$REPO/scripts/merge-json.sh" "$REPO/adapters/opencode/global/agent-identity.json" "$dir/opencode.json" "$BACKUP" ||
+      failed=1
+  fi
+  link_each "$dir/plugins" "$REPO"/adapters/opencode/hooks/*.ts
+  link_each "$dir/agents" "$REPO"/adapters/opencode/agents/*.md
+}
+
 case "$target" in
   shared) install_shared ;;
   claude) install_shared; install_claude ;;
   codex)  install_shared; install_codex ;;
   cursor) install_shared; install_cursor ;;
   pi)     install_shared; install_pi ;;
-  all)    install_shared; install_claude; install_codex; install_cursor; install_pi ;;
+  opencode) install_shared; install_opencode ;;
+  all)    install_shared; install_claude; install_codex; install_cursor; install_pi; install_opencode ;;
 esac
 
 [ "$failed" -eq 0 ] || { echo "some config snippets, plugins or MCP servers were not installed, see above"; exit 1; }

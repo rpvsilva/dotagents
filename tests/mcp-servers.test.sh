@@ -66,6 +66,22 @@ case "$(ls -l "$pf")" in -rw-------*) ;; *) fail "pi: new mcp.json is not privat
 cp "$pf" "$SANDBOX/pi1"
 mcp pi "$SANDBOX/mcp.env"
 cmp -s "$pf" "$SANDBOX/pi1" || fail "pi: second run changed mcp.json"
+# OpenCode: a new ~/.config/opencode/opencode.json, private, each server in OpenCode's shape under mcp.servers; then a
+# file of the user's keeps its keys and servers, and a second run changes nothing.
+mcp opencode "$SANDBOX/mcp.env"
+of="$home/.config/opencode/opencode.json"
+check "$of" '.mcp.servers.local | (.command[0] | endswith("/bin/srv")) and (.command[1:] == ["--x"]) and
+  (del(.command) == {type: "local", environment: {KEY: "k1"}})' "opencode: local server wrong: $(cat "$of")"
+check "$of" '.mcp.servers.remote == {type: "remote", url: "https://example.test/mcp", headers: {Authorization: "Bearer t1"}}' \
+  "opencode: remote server wrong: $(cat "$of")"
+case "$(ls -l "$of")" in -rw-------*) ;; *) fail "opencode: new opencode.json is not private: $(ls -l "$of")" ;; esac
+echo '{"model": "a/b", "mcp": {"servers": {"mine": {"type": "local", "command": ["x"]}}}}' >"$of"
+mcp opencode "$SANDBOX/mcp.env"
+check "$of" '.model == "a/b" and .mcp.servers.mine == {type: "local", command: ["x"]} and (.mcp.servers | keys == ["local", "mine", "remote"])' \
+  "opencode: the user's keys or server lost: $(cat "$of")"
+cp "$of" "$SANDBOX/oc1"
+mcp opencode "$SANDBOX/mcp.env"
+cmp -s "$of" "$SANDBOX/oc1" || fail "opencode: second run changed opencode.json"
 toml="$home/.codex/config.toml"
 head -1 "$toml" | grep -qx 'model = "o3"' || fail "codex: existing key lost"
 grep -qx '\[mcp_servers."local"\]' "$toml" || fail "codex: local table missing"

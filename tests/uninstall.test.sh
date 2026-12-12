@@ -250,5 +250,30 @@ uninstall "$home" all >/dev/null || fail "uninstall all after install pi exited 
 jq -e '. == {"mcpServers": {"mine": {"command": "x"}}}' "$home/.pi/agent/mcp.json" >/dev/null ||
   fail "Pi MCP servers not back to the user's own: $(cat "$home/.pi/agent/mcp.json")"
 
+# OpenCode, every part: removing safety-hooks takes the hook plugins and keeps the agents; removing global takes
+# AGENTS.md and the agent-identity rules but not the user's own rule; uninstall all restores the user's AGENTS.md and
+# leaves opencode.json as the user had it.
+home="$SANDBOX/ocfull"
+oc="$home/.config/opencode"
+mkdir -p "$oc"
+echo "my opencode instructions" >"$oc/AGENTS.md"
+user_oc='{"model": "a/b", "permissions": [{"action": "webfetch", "resource": "*", "effect": "deny"}], "mcp": {"servers": {"mine": {"type": "local", "command": ["x"]}}}}'
+echo "$user_oc" >"$oc/opencode.json"
+install "$home" opencode
+for f in AGENTS.md plugins/guard-merge.ts plugins/guard-secrets.ts agents/pr-reviewer.md; do
+  [ -L "$oc/$f" ] || fail "install opencode did not link ~/.config/opencode/$f"
+done
+uninstall "$home" opencode safety-hooks >/dev/null || fail "uninstall opencode safety-hooks exited non-zero"
+[ ! -L "$oc/plugins/guard-merge.ts" ] && [ ! -L "$oc/plugins/guard-secrets.ts" ] || fail "uninstall opencode safety-hooks kept a plugin"
+[ -L "$oc/agents/pr-reviewer.md" ] || fail "uninstall opencode safety-hooks removed an agent"
+uninstall "$home" opencode global >/dev/null || fail "uninstall opencode global exited non-zero"
+[ "$(cat "$oc/AGENTS.md")" = "my opencode instructions" ] || fail "uninstall opencode global did not restore AGENTS.md"
+jq -e '.permissions == [{"action": "webfetch", "resource": "*", "effect": "deny"}]' "$oc/opencode.json" >/dev/null ||
+  fail "uninstall opencode global: permissions are $(jq -c .permissions "$oc/opencode.json")"
+uninstall "$home" all >/dev/null || fail "uninstall all after install opencode exited non-zero"
+[ -z "$(ours "$home")" ] || fail "uninstall all left OpenCode links: $(ours "$home")"
+jq -e --argjson u "$user_oc" '. == $u' "$oc/opencode.json" >/dev/null ||
+  fail "opencode.json not back to the user's own: $(cat "$oc/opencode.json")"
+
 [ "$fails" -eq 0 ] || { echo "uninstall.test.sh: $fails failure(s)"; exit 1; }
 echo "uninstall.test.sh: ok"

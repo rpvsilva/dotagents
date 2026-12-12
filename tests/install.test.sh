@@ -99,6 +99,20 @@ assert_hooks() {
   home="$SANDBOX/pisel"
   mkdir -p "$home/.pi/agent"
   run "$home" pi pr-loop >"$SANDBOX/pisel.out"
+  # opencode: skipped without ~/.config/opencode; ocfull: every part for OpenCode alone, into a config that keeps a key,
+  # a permission rule and an MCP server of the user's, twice; ocsel: only pr-loop.
+  run "$SANDBOX/pi-nopkg" opencode >"$SANDBOX/oc-skip.out"
+  home="$SANDBOX/ocfull"
+  mkdir -p "$home/.config/opencode"
+  echo '{"model": "a/b", "permissions": [{"action": "webfetch", "resource": "*", "effect": "deny"}],
+    "mcp": {"servers": {"mine": {"type": "local", "command": ["x"]}}}}' >"$home/.config/opencode/opencode.json"
+  run "$home" opencode >"$SANDBOX/ocfull.out"
+  snapshot "$home" >"$SANDBOX/ocfull.links"
+  cp "$home/.config/opencode/opencode.json" "$SANDBOX/ocfull.json"
+  run "$home" opencode >"$SANDBOX/ocfull2.out"
+  home="$SANDBOX/ocsel"
+  mkdir -p "$home/.config/opencode"
+  run "$home" opencode pr-loop >"$SANDBOX/ocsel.out"
   home="$SANDBOX/shared"
   mkdir -p "$home"
   run "$home" shared >"$SANDBOX/shared.out"
@@ -246,6 +260,7 @@ out="$(run "$home")"
 if grep -q "backed up" <<<"$out"; then fail "second run backed something up"; fi
 for t in shared claude codex cursor; do grep -qx "$t" <<<"$out" || fail "install.sh with no target did not install $t"; done
 grep -q "^pi: ~/.pi/agent not found, skipping" <<<"$out" || fail "install.sh with no target did not try pi"
+grep -q "^opencode: ~/.config/opencode not found, skipping" <<<"$out" || fail "install.sh with no target did not try opencode"
 
 # Hook and settings snippets are merged into each tool's config, next to what is already there, and the second run
 # doubles none of them.
@@ -346,6 +361,35 @@ home="$SANDBOX/pisel"
 [ ! -e "$home/.pi/agent/AGENTS.md" ] && [ ! -e "$home/.pi/agent/mcp.json" ] && [ ! -e "$home/.pi/agent/extensions" ] ||
   fail "install.sh pi pr-loop installed global, MCP or an extension"
 grep -q "pi install npm:pi-subagents" "$SANDBOX/pisel.out" || fail "install.sh pi pr-loop without pi-subagents gave no hint"
+
+# opencode: skipped without its folder. ocfull: global/AGENTS.md, the agent-identity rules merged after the user's own,
+# each hook plugin, every agent wrapper and the MCP servers in OpenCode's shape beside the user's; a second run changes
+# nothing. ocsel: pr-loop's agents only.
+grep -q "^opencode: ~/.config/opencode not found, skipping" "$SANDBOX/oc-skip.out" || fail "opencode without ~/.config/opencode did not skip"
+[ ! -e "$SANDBOX/pi-nopkg/.config" ] || fail "install.sh opencode without ~/.config/opencode made it"
+home="$SANDBOX/ocfull"
+oc="$home/.config/opencode"
+assert_link "$oc/AGENTS.md" "$REPO/global/AGENTS.md"
+for f in "$REPO"/adapters/opencode/hooks/*.ts; do assert_link "$oc/plugins/${f##*/}" "$f"; done
+for f in "$REPO"/adapters/opencode/agents/*.md; do assert_link "$oc/agents/${f##*/}" "$f"; done
+jq -e --slurpfile s "$REPO/adapters/opencode/global/agent-identity.json" \
+  '.model == "a/b" and .permissions == [{"action": "webfetch", "resource": "*", "effect": "deny"}] + $s[0].permissions' \
+  "$oc/opencode.json" >/dev/null || fail "install.sh opencode: permissions or the user's key wrong: $(cat "$oc/opencode.json")"
+jq -e '.mcp.servers.mine == {"type": "local", "command": ["x"]}' "$oc/opencode.json" >/dev/null ||
+  fail "install.sh opencode: the user's MCP server lost"
+for n in $(jq -r '.mcpServers | keys[]' "$REPO/mcp/servers.json"); do
+  jq -e --arg n "$n" '.mcp.servers[$n].type | IN("local", "remote")' "$oc/opencode.json" >/dev/null 2>&1 ||
+    fail "install.sh opencode: MCP server $n not in opencode.json"
+done
+[ "$(cat "$SANDBOX/ocfull.links")" = "$(snapshot "$home")" ] || fail "install.sh opencode: the second run changed the links"
+cmp -s "$SANDBOX/ocfull.json" "$oc/opencode.json" || fail "install.sh opencode: the second run changed opencode.json"
+if grep -q "backed up" "$SANDBOX/ocfull2.out"; then fail "install.sh opencode, second run backed something up"; fi
+[ ! -e "$home/.claude" ] && [ ! -e "$home/.pi" ] || fail "install.sh opencode touched another tool's folder"
+home="$SANDBOX/ocsel"
+[ "$(names_in "$home" .config/opencode/agents)" = "pr-fixer pr-reviewer " ] ||
+  fail "install.sh opencode pr-loop agents: $(names_in "$home" .config/opencode/agents)"
+[ ! -e "$home/.config/opencode/AGENTS.md" ] && [ ! -e "$home/.config/opencode/opencode.json" ] &&
+  [ ! -e "$home/.config/opencode/plugins" ] || fail "install.sh opencode pr-loop installed global, MCP or a plugin"
 
 # pi-subagents: without DOTAGENTS_SKIP_PLUGINS, install.sh runs `pi install` once (a stub pi logs its arguments and
 # lists the package in Pi's settings, as Pi does), and a second run installs nothing. A failing pi fails the run and

@@ -9,6 +9,7 @@
 ![Codex](https://img.shields.io/badge/Codex-supported-412991?logo=openai&logoColor=white)
 ![Cursor](https://img.shields.io/badge/Cursor-partial-000000?logo=cursor&logoColor=white)
 ![Pi](https://img.shields.io/badge/Pi-supported-5A5A5A)
+![OpenCode](https://img.shields.io/badge/OpenCode-partial-211E1E)
 ![Shell](https://img.shields.io/badge/shell-bash_3.2+-4EAA25?logo=gnubash&logoColor=white)
 
 🧩 14 skills · 🧑‍🤝‍🧑 9 subagents · 🪝 4 hooks · 🔌 2 MCP servers · ☁️ remote runs
@@ -19,7 +20,7 @@
 
 ---
 
-One portable source of skills, subagents, hooks and MCP servers, written once and shared by Claude Code, Codex, Cursor and Pi, and installed by [group](#-groups): take the features you want and leave the rest.
+One portable source of skills, subagents, hooks and MCP servers, written once and shared by Claude Code, Codex, Cursor, Pi and OpenCode, and installed by [group](#-groups): take the features you want and leave the rest.
 
 Each tool keeps its own instructions, skills, MCP servers and hooks in its own folder, in its own format. Keeping them in sync by hand means they drift, and switching tools or machines means starting over. This repo is the single source of truth. `install.sh` links it into each tool's config, so editing a file here changes every tool at once.
 
@@ -32,17 +33,19 @@ flowchart LR
   codex["~/.codex/"]
   cursor["~/.cursor/"]
   pi["~/.pi/agent/"]
+  opencode["~/.config/opencode/"]
   repo --> install --> shared
   install --> claude
   install --> codex
   install --> cursor
   install --> pi
+  install --> opencode
   classDef src fill:#D97757,stroke:#B4532F,color:#fff
   classDef tool fill:#3B82F6,stroke:#1D4ED8,color:#fff
   classDef hub fill:#10B981,stroke:#047857,color:#fff
   class repo,install src
   class shared hub
-  class claude,codex,cursor,pi tool
+  class claude,codex,cursor,pi,opencode tool
 ```
 
 > [!TIP]
@@ -52,30 +55,31 @@ flowchart LR
 
 ✅ works · 🟡 partly, or not yet proven by a real run · ❌ not available
 
-| Feature | Claude Code | Codex | Cursor | Pi |
-|---|:---:|:---:|:---:|:---:|
-| Skills | ✅ | ✅ | ❌ | ✅ |
-| Global instructions (`global/AGENTS.md`) | ✅ | ✅ | ❌ | ✅ |
-| Subagents | ✅ | ✅ | ✅ | ✅ ¹ |
-| MCP servers | ✅ | ✅ | ✅ | ✅ |
-| Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ❌ ² | ✅ |
-| `guard-merge` hook | ✅ | ✅ | ✅ | ✅ |
-| `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ |
-| `allow-task-cleanup` hook | ✅ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
-| Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ |
-| Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ |
-| Running as the remote harness | ✅ | ✅ | ❌ | ✅ |
-| Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ |
-| Plugins and mods | ✅ | ❌ | ❌ | ❌ |
-| Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ |
+| Feature | Claude Code | Codex | Cursor | Pi | OpenCode |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Skills | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Global instructions (`global/AGENTS.md`) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Subagents | ✅ | ✅ | ✅ | ✅ ¹ | ✅ |
+| MCP servers | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ❌ ² | ✅ | ✅ |
+| `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
+| `allow-task-cleanup` hook | ✅ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
+| Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ❌ ⁸ |
+| Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | 🟡 ⁶ |
+| Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ❌ ⁸ |
+| Plugins and mods | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ | ❌ |
 
 1. Through [pi-subagents](https://github.com/nicobailon/pi-subagents), which `install.sh pi` installs.
 2. Cursor's deny list matches only a command's first word, so it cannot deny `gh pr review` without denying all of `gh`.
 3. Shell commands only: Codex's file tools are not checked.
 4. Shell commands and file reads: edits and writes are not checked.
-5. Not needed: Cursor's guard hooks already approve what they pass, Codex hooks cannot approve, and Pi never asks.
+5. Not needed: Cursor's guard hooks already approve what they pass, Codex hooks cannot approve, and Pi and OpenCode's default agents never ask.
 6. `remote-agent` runs from any shell, but starting it from these tools is untested.
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
+8. Not wired yet for OpenCode ([adapters/opencode/README.md](adapters/opencode/README.md)).
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -125,7 +129,7 @@ A **skill** is a `SKILL.md` file that teaches an agent one workflow. Skills are 
 
 ### 🧑‍🤝‍🧑 Subagents
 
-Some skills start **subagents**: focused helpers, each with a fresh context. Each one's instructions are a portable brief beside its skill. `adapters/<tool>/agents/` holds thin wrappers for Claude Code, Codex, Cursor and Pi that point at that brief.
+Some skills start **subagents**: focused helpers, each with a fresh context. Each one's instructions are a portable brief beside its skill. `adapters/<tool>/agents/` holds thin wrappers for Claude Code, Codex, Cursor, Pi and OpenCode that point at that brief.
 
 | Subagent | Started by | Job |
 |---|---|---|
@@ -147,14 +151,14 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 
 | Hook | What it does | Tools |
 |---|---|---|
-| `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi |
-| `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi |
+| `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi, OpenCode |
+| `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi, OpenCode |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude |
 | `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Pi |
 
 ### 🔌 MCP servers
 
-[`mcp/servers.json`](mcp/servers.json) is one list of MCP servers, installed into Claude Code, Codex, Cursor and Pi. Credentials are `${ENV_VAR}` references, with the values kept in `~/.config/dotagents/mcp.env`, which is never committed.
+[`mcp/servers.json`](mcp/servers.json) is one list of MCP servers, installed into Claude Code, Codex, Cursor, Pi and OpenCode. Credentials are `${ENV_VAR}` references, with the values kept in `~/.config/dotagents/mcp.env`, which is never committed.
 
 | Server | What it gives |
 |---|---|
@@ -166,7 +170,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 - **Plugins** ([`adapters/claude/plugins.txt`](adapters/claude/plugins.txt)): `mattpocock-skills`, a set of engineering skills (grilling, TDD, code review, ...).
 - **Mods** ([`adapters/claude/mods/`](adapters/claude/mods/)): `agent-flow` adds an `/agent-flow` pane drawing the session's agents as a live org chart, with a list of every agent and its log, remote-agent runs included (this session's under the agent that started them, other sessions' in the list).
 - **build-epic launcher** ([`adapters/claude/build-epic/launch.sh`](adapters/claude/build-epic/launch.sh)): `~/.agents/bin/build-epic <epic>` starts the orchestrator with no MCP servers and only the tools a run calls, then runs `/build-epic`. See [docs/build-epic-launcher.md](docs/build-epic-launcher.md).
-- **Guardrails** ([`adapters/claude/settings/`](adapters/claude/settings/)): deny `gh pr review` and `gh auth token`, so an agent can't approve PRs or borrow the user's GitHub login, and empty Claude Code's commit and PR bylines. Codex gets the same rule in [`adapters/codex/rules/`](adapters/codex/rules/), and Pi in the extension [`adapters/pi/global/agent-identity.ts`](adapters/pi/global/agent-identity.ts).
+- **Guardrails** ([`adapters/claude/settings/`](adapters/claude/settings/)): deny `gh pr review` and `gh auth token`, so an agent can't approve PRs or borrow the user's GitHub login, and empty Claude Code's commit and PR bylines. Codex gets the same rule in [`adapters/codex/rules/`](adapters/codex/rules/), Pi in the extension [`adapters/pi/global/agent-identity.ts`](adapters/pi/global/agent-identity.ts), and OpenCode as permission rules in [`adapters/opencode/global/agent-identity.json`](adapters/opencode/global/agent-identity.json).
 
 ### 🧱 Groups
 
@@ -208,7 +212,7 @@ That installs every public group for every tool and leaves out `personal`. To in
 - Re-run `install.sh` after adding a skill, moving the repo or a `git pull`: a pull brings new links and tools (such as gum) that only `install.sh` sets up. Running it twice is safe.
 - On a terminal, `install.sh` and `uninstall.sh` show a live view: a spinner and progress bar per tool, then a summary. `DOTAGENTS_PLAIN=1` prints every line instead.
 - Anything it replaces is moved to `~/.dotagents-backup/` first.
-- Codex, Cursor and Pi are skipped when `~/.codex`, `~/.cursor` or `~/.pi/agent` doesn't exist. Pi's subagents need pi-subagents ([adapters/pi/README.md](adapters/pi/README.md)).
+- Codex, Cursor, Pi and OpenCode are skipped when `~/.codex`, `~/.cursor`, `~/.pi/agent` or `~/.config/opencode` doesn't exist. Pi's subagents need pi-subagents ([adapters/pi/README.md](adapters/pi/README.md)).
 - To remove it all, run `uninstall.sh` (`--dry-run` first to see the plan). See [Uninstall](docs/how-it-works.md#uninstall).
 
 What gets linked where: [docs/how-it-works.md](docs/how-it-works.md).

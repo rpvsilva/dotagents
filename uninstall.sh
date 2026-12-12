@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Undoes install.sh: removes what it linked or merged, and touches nothing else.
-# Usage: ./uninstall.sh [--dry-run] [--purge] [all|claude|codex|cursor|pi] [<group>|<part>...]   (default: all tools, every part)
+# Usage: ./uninstall.sh [--dry-run] [--purge] [all|claude|codex|cursor|pi|opencode] [<group>|<part>...]   (default: all tools, every part)
 # Words come in any order, as in install.sh: a tool word picks the tools, every other word a group or part
 # (scripts/parts.sh list, groups.json).
 #   - Links: removes every link in the folders install.sh fills that points into this repo (or, for Claude skills, into
 #     ~/.agents/skills), stale ones included. Links elsewhere and real files stay. A file install.sh moved aside is
 #     copied back from its newest copy in ~/.dotagents-backup/.
-#   - Merged configs (~/.claude/settings.json, ~/.codex/hooks.json, ~/.cursor/hooks.json, Pi's mcp.json and
-#     pi-subagents' config.json): removes the snippets'
-#     entries and any hook calling ~/.agents/hooks/; everything else stays.
+#   - Merged configs (~/.claude/settings.json, ~/.codex/hooks.json, ~/.cursor/hooks.json, Pi's mcp.json,
+#     pi-subagents' config.json and OpenCode's opencode.json): removes the snippets' entries and any hook calling
+#     ~/.agents/hooks/; everything else stays.
 #   - MCP servers in mcp/servers.json and Claude plugins in adapters/claude/plugins.txt are removed (their
 #     marketplaces stay). DOTAGENTS_SKIP_PLUGINS=1 skips both for Claude, as in install.sh.
 #   - all also removes the shared ~/.agents links (the per-file links in ~/.agents/hooks, or an older install's one
@@ -24,7 +24,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: $0 [--dry-run] [--purge] [all|claude|codex|cursor|pi] [<group>|<part>...]"; exit 1; }
+usage() { echo "usage: $0 [--dry-run] [--purge] [all|claude|codex|cursor|pi|opencode] [<group>|<part>...]"; exit 1; }
 
 # One tool word at most: a second would silently win over the first.
 dry=0 purge=0 target="" words=()
@@ -32,7 +32,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) dry=1 ;;
     --purge) purge=1 ;;
-    all | claude | codex | cursor | pi) [ -z "$target" ] || usage; target="$arg" ;;
+    all | claude | codex | cursor | pi | opencode) [ -z "$target" ] || usage; target="$arg" ;;
     -*) usage ;;
     *) words+=("$arg") ;;
   esac
@@ -96,11 +96,12 @@ installed() {
     skill) ours "$SHARED_SKILLS/$1" || ours "$HOME/.claude/skills/$1" ;;
     mod) ours "$HOME/.claude/skills/$1" ;;
     agent) ours "$HOME/.claude/agents/$1.md" || ours "$HOME/.codex/agents/$1.toml" || ours "$HOME/.cursor/agents/$1.md" ||
-      ours "$HOME/.pi/agent/agents/$1.md" ;;
+      ours "$HOME/.pi/agent/agents/$1.md" || ours "$HOME/.config/opencode/agents/$1.md" ;;
     hook) ours "$HOME/.agents/hooks/$1.sh" || { ours "$HOME/.agents/hooks" && [ -f "$HOME/.agents/hooks/$1.sh" ]; } ;;
     remote) ours "$HOME/.agents/bin/remote-agent" ;;
     global)
-      ours "$HOME/.claude/CLAUDE.md" || ours "$HOME/.codex/AGENTS.md" || ours "$HOME/.pi/agent/AGENTS.md" && return 0
+      ours "$HOME/.claude/CLAUDE.md" || ours "$HOME/.codex/AGENTS.md" || ours "$HOME/.pi/agent/AGENTS.md" ||
+        ours "$HOME/.config/opencode/AGENTS.md" && return 0
       for f in "$HOME"/.codex/rules/*; do ours "$f" && return 0; done
       return 1
       ;;
@@ -319,6 +320,28 @@ uninstall_pi() {
     'reduce $n[] as $k (.; del(.mcpServers[$k])) | if .mcpServers == {} then del(.mcpServers) else . end' "$file")"
 }
 
+# install.sh's OpenCode links and the entries it merged into ~/.config/opencode/opencode.json: the agent-identity
+# permission rules and the MCP servers under mcp.servers (the file's other keys stay).
+uninstall_opencode() {
+  local dir="$HOME/.config/opencode"
+  local file="$dir/opencode.json"
+  [ -d "$dir" ] || { echo "opencode: ~/.config/opencode not found, skipping"; return; }
+  echo "opencode"
+  if gone global; then
+    unlink_ours "$dir/AGENTS.md"
+    unmerge "$file" '[]' "$REPO/adapters/opencode/global/agent-identity.json"
+  fi
+  unlink_parts "$dir/plugins" .ts hook
+  unlink_parts "$dir/agents" .md agent
+  gone mcp || return 0
+  [ -s "$file" ] || return 0
+  jq -e 'type == "object"' "$file" >/dev/null 2>&1 || { echo "  $file: not a JSON object, left as is"; failed=1; return 0; }
+  write "$file" "$(jq --argjson n "$(servers | jq -R . | jq -s .)" '
+    reduce $n[] as $k (.; del(.mcp.servers[$k]))
+    | if .mcp.servers == {} then del(.mcp.servers) else . end
+    | if .mcp == {} then del(.mcp) else . end' "$file")"
+}
+
 # The gum scripts/remote-gum.sh downloaded for the remote part: a real file in ~/.agents/bin, which only dotagents
 # writes. A gum from brew stays.
 drop_gum() {
@@ -359,7 +382,8 @@ case "$target" in
   codex) uninstall_codex ;;
   cursor) uninstall_cursor ;;
   pi) uninstall_pi ;;
-  all) uninstall_claude; uninstall_codex; uninstall_cursor; uninstall_pi; uninstall_shared ;;
+  opencode) uninstall_opencode ;;
+  all) uninstall_claude; uninstall_codex; uninstall_cursor; uninstall_pi; uninstall_opencode; uninstall_shared ;;
 esac
 
 [ "$purge" -eq 0 ] || { [ "$target" = all ] && [ ${#words[@]} -eq 0 ]; } ||
