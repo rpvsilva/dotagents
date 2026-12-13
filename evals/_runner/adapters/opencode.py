@@ -18,7 +18,10 @@ runner's time cap holds it, and the turn and cost caps are checked after the run
 `--model` is a bare model id, since the results are filed under it. When the Setting `remote.base_url` is set, every run
 goes through that gateway, as a remote OpenCode run does: the command sets OPENCODE_CONFIG_CONTENT to a provider named
 `gateway` (that URL, the provider package `remote.gateway_api` names, its key read from GATEWAY_API_KEY) listing the
-model, since OpenCode refuses a model its provider does not list, and runs `gateway/<model>`. Without it, OpenCode's
+model, since OpenCode refuses a model its provider does not list, and runs `gateway/<model>`. The Setting
+`remote.models` renames the model first, as remote-agent does (claude-haiku-5-5=openrouter/anthropic/claude-haiku-5.5,
+for a gateway that names models with a `/`), and the tokens counted under the gateway's name go back under `--model`'s,
+so pricing.json prices them. Without a gateway, OpenCode's
 own providers take the id: `anthropic/<model>` for a Claude model with ANTHROPIC_API_KEY, else `openai/<model>` with
 OPENAI_API_KEY. `--standalone` runs OpenCode's own server, not this machine's background service.
 
@@ -54,6 +57,16 @@ def setting(key):
     return out.stdout.strip() if out.returncode == 0 else ""
 
 
+def renames():
+    """The Setting remote.models as {name: gateway name}; entries without "=" are skipped."""
+    found = {}
+    for entry in setting("models").splitlines():
+        name, sep, target = entry.strip().partition("=")
+        if sep and name and target:
+            found[name] = target
+    return found
+
+
 def prepare_home(home):
     # install.sh opencode skips without ~/.config/opencode.
     (Path(home) / ".config" / "opencode").mkdir(parents=True, exist_ok=True)
@@ -70,10 +83,11 @@ def command(prompt, model, caps, work):
     package = PACKAGES.get(setting("gateway_api"))
     if package is None:
         raise ValueError(f"OpenCode does not speak remote.gateway_api '{setting('gateway_api')}'")
+    name = renames().get(model, model)
     config = {"providers": {"gateway": {"name": "gateway", "env": ["GATEWAY_API_KEY"], "package": package,
-                                        "settings": {"baseURL": url}, "models": {model: {"name": model}}}}}
+                                        "settings": {"baseURL": url}, "models": {name: {"name": name}}}}}
     return ["env", f"OPENCODE_CONFIG_CONTENT={json.dumps(config, separators=(',', ':'))}",
-            *run, "-m", f"gateway/{model}", prompt]
+            *run, "-m", f"gateway/{name}", prompt]
 
 
 def events(path):
@@ -172,6 +186,13 @@ def parse(run_dir, home, work):
     db = from_db(home, root_session(stream))
     if db:
         tokens, spawned, version = db
+        back = {target: name for name, target in renames().items()}
+        renamed = {}
+        for model, counts in tokens.items():
+            total = renamed.setdefault(back.get(model, model), dict.fromkeys(KINDS, 0))
+            for kind in KINDS:
+                total[kind] += counts[kind]
+        tokens = renamed
     else:
         tokens, version = {}, None
         for step in steps:

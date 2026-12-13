@@ -99,6 +99,20 @@ class AdapterTest(EvalSandbox):
             "settings": {"baseURL": URL}, "models": {MODEL: {"name": MODEL}}}}})
         self.assertEqual(argv[2:], [*RUN, "-m", f"gateway/{MODEL}", "go"])
 
+    def test_remote_models_renames_the_model_for_the_gateway(self):
+        settings("set", "remote", "base_url", URL, "--machine")
+        settings("set", "remote", "models", "claude-haiku-5-5=openrouter/anthropic/claude-haiku-5.5,other=x/y",
+                 "--machine")
+        argv = self.oc.command("go", "claude-haiku-5-5", CAPS, self.tmp)
+        content = json.loads(argv[1].partition("=")[2])
+        self.assertEqual(content["providers"]["gateway"]["models"],
+                         {"openrouter/anthropic/claude-haiku-5.5": {"name": "openrouter/anthropic/claude-haiku-5.5"}})
+        self.assertEqual(argv[-3:], ["-m", "gateway/openrouter/anthropic/claude-haiku-5.5", "go"])
+        # A model with no entry keeps its name; without a gateway nothing is renamed.
+        self.assertEqual(self.oc.command("go", MODEL, CAPS, self.tmp)[-2], f"gateway/{MODEL}")
+        settings("unset", "remote", "base_url", "--machine")
+        self.assertEqual(self.oc.command("go", "claude-haiku-5-5", CAPS, self.tmp)[-2], "anthropic/claude-haiku-5-5")
+
     def test_the_gateway_api_defaults_to_openai_chat(self):
         settings("set", "remote", "base_url", URL, "--machine")
         content = json.loads(self.oc.command("go", MODEL, CAPS, self.tmp)[1].partition("=")[2])
@@ -147,6 +161,16 @@ class ParseTest(EvalSandbox):
                                             "cacheWrite1h": 0}},
             "turns": 4, "duration_s": None, "capped": None, "tool_version": "2.5.1", "spawned_agents": 2,
             "error": None})
+
+    def test_tokens_under_a_renamed_models_gateway_name_go_back_under_its_name(self):
+        settings("set", "remote", "models", "claude-haiku-5-5=openrouter/anthropic/claude-haiku-5.5", "--machine")
+        write_db(self.eval_home, {
+            ROOT: (None, "2.5.1", [("openrouter/anthropic/claude-haiku-5.5", tokens(10, 5)), (MODEL, tokens(1, 1))]),
+            "ses_kid": (ROOT, "2.5.1", [("openrouter/anthropic/claude-haiku-5.5", tokens(3, 2, 1, 7, 4))]),
+        })
+        self.assertEqual(self.parse("pass")["tokens"], {
+            "claude-haiku-5-5": {"input": 13, "output": 8, "cacheRead": 7, "cacheWrite5m": 4, "cacheWrite1h": 0},
+            MODEL: {"input": 1, "output": 1, "cacheRead": 0, "cacheWrite5m": 0, "cacheWrite1h": 0}})
 
     def test_without_the_database_the_streams_tokens_count_under_unknown(self):
         got = self.parse("pass")
