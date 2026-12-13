@@ -47,6 +47,7 @@ Every tool target installs this first. It's the one tool-neutral place the other
 | `~/.agents/skills/<skill>` | `skills/<skill>/` | Skills. Codex reads them right here |
 | `~/.agents/hooks/<file>` | `scripts/hooks/<file>` | The one path every tool's hook config calls (more below) |
 | `~/.agents/bin/settings` | `scripts/settings.sh` | Reading and writing Settings ([settings.md](settings.md)) |
+| `~/.agents/<path>` | `<path>` | Each file a skill links to outside `skills/` (`remote/README.md`, `docs/build-epic-launcher.md`), so a tool that resolves the link from `~/.agents/skills/<skill>/` as written finds it (`scripts/parts.sh links`) |
 | `~/.agents/bin/remote-agent` | `scripts/remote-agent.sh` | Remote subagents ([remote.md](remote.md)) |
 | `~/.agents/bin/build-epic` | `adapters/claude/build-epic/launch.sh` | Starting a lean build-epic run in Claude Code ([build-epic-launcher.md](build-epic-launcher.md)). Linked when `build-epic` is installed for Claude |
 

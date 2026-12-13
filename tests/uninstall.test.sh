@@ -279,5 +279,24 @@ uninstall "$home" all >/dev/null || fail "uninstall all after install opencode e
 jq -e --argjson u "$user_oc" '. == $u' "$oc/opencode.json" >/dev/null ||
   fail "opencode.json not back to the user's own: $(cat "$oc/opencode.json")"
 
+# A skill's links out of skills/ (~/.agents/remote/README.md for remote-subagents, ~/.agents/docs/... for build-epic)
+# go with the last installed skill that links them, and take the folders they emptied with them; a dry run keeps them.
+home="$SANDBOX/outside"
+mkdir -p "$home"
+install "$home" shared remote-subagents epics
+for p in remote/README.md docs/build-epic-launcher.md; do
+  [ -L "$home/.agents/$p" ] || fail "install shared remote-subagents epics did not link ~/.agents/$p"
+done
+uninstall "$home" --dry-run epics >/dev/null || fail "uninstall --dry-run epics exited non-zero"
+[ -L "$home/.agents/docs/build-epic-launcher.md" ] || fail "uninstall --dry-run epics removed ~/.agents/docs"
+uninstall "$home" epics >/dev/null || fail "uninstall epics exited non-zero"
+[ ! -e "$home/.agents/docs" ] || fail "uninstall epics kept ~/.agents/docs: $(ls -A "$home/.agents/docs")"
+[ -L "$home/.agents/remote/README.md" ] || fail "uninstall epics removed ~/.agents/remote/README.md, which remote-subagents links"
+home="$SANDBOX/outside-alone"
+mkdir -p "$home"
+install "$home" shared remote
+uninstall "$home" remote >/dev/null || fail "uninstall remote exited non-zero"
+[ ! -e "$home/.agents/remote" ] || fail "uninstall remote kept ~/.agents/remote"
+
 [ "$fails" -eq 0 ] || { echo "uninstall.test.sh: $fails failure(s)"; exit 1; }
 echo "uninstall.test.sh: ok"

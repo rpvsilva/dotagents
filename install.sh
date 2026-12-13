@@ -122,6 +122,14 @@ install_shared() {
   echo "shared"
   [ -z "$selected" ] || echo "  parts: $(paste -sd ' ' - <<<"$selected")"
   for s in $(skills); do if has "$s"; then link "$REPO/skills/$s" "$SHARED_SKILLS/$s"; fi; done
+  # A skill's link out of skills/ (../../remote/README.md) resolves through the repo when a tool follows the skill's
+  # link, but a tool that resolves it textually from ~/.agents/skills/<skill>/ (OpenCode) looks in ~/.agents/: each
+  # such file is linked there too.
+  local p
+  for s in $(skills); do
+    has "$s" || continue
+    while IFS= read -r p; do link "$REPO/$p" "$HOME/.agents/$p"; done < <(PARTS_REPO="$REPO" "$REPO/scripts/parts.sh" links "$s")
+  done
   # An older install linked the whole folder: linking into that link would write into the repo, so it goes first.
   # Every hook was reachable through it and the tools' configs may call any of them, so each is linked back, selected
   # or not. A link to anywhere else is not ours: it is backed up as a real file would be.

@@ -7,6 +7,7 @@
 #        parts.sh owner <agent>
 #        parts.sh closure [--optional] <group|part>...
 #        parts.sh files <part>
+#        parts.sh links <part>
 # A part declares its group and needs in a needs.json beside it: {"group": "<g>", "needs": {"<part>": "required" |
 # "optional"}, "agents": ["<stem>", ...]}. Declarations: skills/<skill>/needs.json (not skills/_*),
 # adapters/claude/mods/<mod>/needs.json, scripts/hooks/<hook>.needs.json, and the folder parts remote/needs.json,
@@ -17,7 +18,11 @@
 # closure prints, one per line and sorted, the selection (a group stands for its parts), the core parts (`_shared`
 # and every part of group core) and, transitively, every required need, with --optional every optional one too; an
 # agent requires its owning skill and a skill its agents. files prints the repo-relative files a part ships.
-# A skill ships its folder and adapters/<tool>/<skill>/. `_shared` stands for core and has no declaration: list
+# links prints, sorted and once each, the repo-relative path every relative markdown link in a skill's *.md reaches
+# outside skills/ (remote/README.md), when it exists. A tool that resolves such a link textually from the installed
+# skill (~/.agents/skills/<skill>/../../remote/README.md) needs it at ~/.agents/<path>, so install.sh links it there.
+# Other parts have none.
+# A skill ships its folder, adapters/<tool>/<skill>/ and each file under docs/ it links to. `_shared` stands for core and has no declaration: list
 # leaves it out, closure always has it, files gives its folder plus scripts/settings.sh, scripts/capped and the hooks
 # library.
 # The repo is the one holding this script, or $PARTS_REPO. Exit 2 on an unknown subcommand, part or group.
@@ -97,6 +102,23 @@ answer() {
 # Prints each existing file under the folders and paths given, in byte order, leaving out Python caches.
 ship() { find "$@" -type f ! -path '*/__pycache__/*' 2>/dev/null | sort; }
 
+# Prints the existing repo paths skill $1's markdown links reach outside skills/, sorted, once each (see links above).
+links_of() {
+  find "skills/$1" -name '*.md' -type f | sort | while IFS= read -r f; do
+    { grep -oE '\]\([^)[:space:]]+\)' "$f" || true; } | sed -E 's/^\]\((.*)\)$/\1/' | awk -v d="${f%/*}" '
+      { t = $0; sub(/#.*/, "", t); if (t == "" || t ~ /^[a-z]+:/ || t ~ /^\//) next
+        k = split(d "/" t, seg, "/"); top = 0
+        for (j = 1; j <= k; j++) {
+          if (seg[j] == "" || seg[j] == ".") continue
+          if (seg[j] == "..") { if (top > 0) top--; continue }
+          out[++top] = seg[j]
+        }
+        if (top == 0 || out[1] == "skills") next
+        p = out[1]; for (j = 2; j <= top; j++) p = p "/" out[j]
+        print p }'
+  done | sort -u | while IFS= read -r p; do [ ! -e "$p" ] || echo "$p"; done
+}
+
 optional=false
 case "$cmd" in
   list | groups) [ $# -eq 0 ] || usage; answer "$cmd" ;;
@@ -115,6 +137,8 @@ case "$cmd" in
     case "$kind" in
       skill)
         ship "skills/$part"
+        # A doc it links to (docs/build-epic-launcher.md) ships with it: no other part ships docs/.
+        links_of "$part" | grep '^docs/' || true
         # A skill's tool-specific helpers (adapters/claude/telemetry/extract.py) sit in adapters/<tool>/<skill>/.
         for d in adapters/*/"$part"; do ship "$d"; done
         if [ "$part" = _shared ]; then
@@ -133,6 +157,12 @@ case "$cmd" in
         done
         ;;
     esac
+    ;;
+  links)
+    [ $# -eq 1 ] || usage
+    kind="$(answer kind "$1")" || exit 2
+    [ "$kind" = skill ] || exit 0
+    links_of "$1"
     ;;
   *) usage ;;
 esac
