@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Saves a Claude Code or Pi session's whole run as ~/.agents/telemetry/<session id>.json when the session ends
-# (Claude's SessionEnd hook; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts), unless the telemetry
-# Setting auto_save is false. A session that ends again overwrites its file.
-# Input: the hook's JSON on stdin, with .transcript_path (the session's .jsonl), .session_id and .cwd, and .tool:
-# "pi" picks adapters/pi/telemetry/extract.py, anything else (Claude Code sends none) the Claude extractor.
+# Saves a Claude Code, Pi or OpenCode session's whole run as ~/.agents/telemetry/<session id>.json when the session
+# ends (Claude's SessionEnd hook; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts; each end of an
+# OpenCode run, through adapters/opencode/hooks/telemetry-save.ts), unless the telemetry Setting auto_save is false. A
+# session that ends again overwrites its file.
+# Input: the hook's JSON on stdin, with .transcript_path (the session's .jsonl; for OpenCode, its database), .session_id
+# and .cwd, and .tool: "pi" picks adapters/pi/telemetry/extract.py, "opencode" adapters/opencode/telemetry/extract.py
+# (given the database as --db and the session as --session), anything else (Claude Code sends none) the Claude
+# extractor.
 # The file is named after .session_id when it is a safe name (only A-Z a-z 0-9 . _ -, no ".."), else after the
-# transcript's name: a native Windows path (C:\...\<id>.jsonl) may not split on "/". Neither safe: nothing is saved.
+# transcript's name: a native Windows path (C:\...\<id>.jsonl) may not split on "/". Neither safe, or an OpenCode
+# session id that is not safe: nothing is saved.
 # The save runs detached in the background, so the hook returns at once: session-end hooks get little time.
 # Each save writes its own temp file beside the target (two ends of one session never share one) and moves it into
 # place only when the extractor exits 0 with output; otherwise it removes it.
@@ -34,7 +38,7 @@ if [ -L "$self" ]; then
   case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
 fi
 here="$(CDPATH='' cd "$(dirname "$self")" 2>/dev/null && pwd -P)" || exit 0
-[ "$tool" = pi ] || tool=claude
+case "$tool" in pi | opencode) ;; *) tool=claude ;; esac
 extract="${TELEMETRY_EXTRACT:-$here/../../adapters/$tool/telemetry/extract.py}"
 [ -f "$extract" ] || exit 0
 
@@ -42,17 +46,25 @@ dir="$HOME/.agents/telemetry"
 # A name that stays inside $dir: only A-Z a-z 0-9 . _ -, not empty, no "..".
 safe() { case "$1" in '' | *..* | *[!A-Za-z0-9._-]*) return 1 ;; esac; }
 id="$session_id"
-safe "$id" || id="$(basename "$transcript" .jsonl)"
-safe "$id" || exit 0
+# OpenCode's transcript is its database, shared by every session: only the session id names one.
+if [ "$tool" = opencode ]; then
+  safe "$id" || exit 0
+  set -- --db "$transcript" --session "$id"
+else
+  safe "$id" || id="$(basename "$transcript" .jsonl)"
+  safe "$id" || exit 0
+  set -- --session "$transcript"
+fi
 # shellcheck disable=SC2016 # the script is run by the inner bash, with its values as arguments
 nohup bash -c '
-  dir="$1" id="$2" extract="$3" transcript="$4" cwd="$5"
+  dir="$1" id="$2" extract="$3" cwd="$4"
+  shift 4
   mkdir -p "$dir"
   tmp="$(mktemp "$dir/.$id.XXXXXX")" || exit 0
-  if python3 "$extract" --whole --session "$transcript" --cwd "$cwd" >"$tmp" && [ -s "$tmp" ]; then
+  if python3 "$extract" --whole "$@" --cwd "$cwd" >"$tmp" && [ -s "$tmp" ]; then
     mv -f "$tmp" "$dir/$id.json"
   else
     rm -f "$tmp"
   fi
-' telemetry-save "$dir" "$id" "$extract" "$transcript" "$cwd" </dev/null >/dev/null 2>&1 &
+' telemetry-save "$dir" "$id" "$extract" "$cwd" "$@" </dev/null >/dev/null 2>&1 &
 exit 0

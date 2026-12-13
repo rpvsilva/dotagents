@@ -65,7 +65,7 @@ flowchart LR
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
-| Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ❌ ⁸ |
+| Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | 🟡 ⁶ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ❌ ⁸ |
@@ -154,7 +154,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 | `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi, OpenCode |
 | `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi, OpenCode |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude |
-| `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Pi |
+| `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Pi, OpenCode |
 
 ### 🔌 MCP servers
 
