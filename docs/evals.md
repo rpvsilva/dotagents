@@ -101,7 +101,7 @@ It runs each named case, or every case with `--all`, against dotagents at a comm
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--tool` | required | The tool adapter in `evals/_runner/adapters/`: `claude`, `codex` ([Codex](#codex)), `cursor` ([Cursor](#cursor)) or `pi` ([Pi](#pi)). With `--remote`, `claude` only. |
+| `--tool` | required | The tool adapter in `evals/_runner/adapters/`: `claude`, `codex` ([Codex](#codex)), `cursor` ([Cursor](#cursor)), `pi` ([Pi](#pi)) or `opencode` ([OpenCode](#opencode)). With `--remote`, `claude` only. |
 | `--ref` | required | The git ref to test, resolved to its commit. Only committed refs: the run extracts it with `git archive`, so uncommitted changes are not in it. |
 | `--runs` | the case's `runs` | How many times each case runs, at least 1. |
 | `--model` | the case's `model` | Overrides the model of every case, as a full ID (an alias fails). Required on a tool whose adapter does not run the case's Claude model. |
@@ -130,7 +130,7 @@ That is the case, the run number, `pass` or `fail`, the cost (`unknown` when it 
 
 ### Auth
 
-The tool authenticates from env vars only, the ones its adapter names: `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` for Claude Code, `CODEX_API_KEY` for Codex, `CURSOR_API_KEY` for Cursor, `GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` for Pi. They reach the tool's process and nothing else: not its argv, not the checks, and not a saved file, where every value is replaced by `[redacted]`. No credentials file is copied into the run.
+The tool authenticates from env vars only, the ones its adapter names: `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` for Claude Code, `CODEX_API_KEY` for Codex, `CURSOR_API_KEY` for Cursor, `GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` for Pi and OpenCode. They reach the tool's process and nothing else: not its argv, not the checks, and not a saved file, where every value is replaced by `[redacted]`. No credentials file is copied into the run.
 
 A local run started with none of its adapter's vars set reads them from `~/.config/dotagents/remote.env` (`$XDG_CONFIG_HOME/dotagents` when set), where `remote-agent setup` keeps the Claude token, so a machine set up for remote runs needs no export. They are set in the runner's process only, never your shell, and reach the tool and the redaction as an exported var would; `run.py` prints `auth: <vars> from <path>`, never a value. An exported var wins over the file, and a file another user owns or group or others may read is not read (`chmod 600` it, as `remote-agent setup` writes it).
 
@@ -248,6 +248,24 @@ python3 -I evals/run.py --tool pi --ref main --model qwen3-8-27b configure/repo-
 - **Subagents**: each child a `subagent` tool result names, else one per `subagent` call. When the skill lists `agents` and the run started none, `subagents` is `fallback`, as for [Codex](#codex).
 - **Final answer**: the text of the run's last assistant message holding any.
 - **A tool error**: Pi exits 0 even when every model call failed, so the error is read from the events. A run is saved with `error: tool` when its last assistant message stopped on `error` or `aborted`, its retries ended failed, its `agent_settled` event says aborted, or it has no `agent_settled` (killed or cut off). An error message naming HTTP 401 makes it `error: auth`.
+
+### OpenCode
+
+`--tool opencode` runs the same cases, checks unchanged, on OpenCode's headless mode, `opencode run --standalone --auto --format json`, through `evals/_runner/adapters/opencode.py`:
+
+```bash
+python3 -I evals/run.py --tool opencode --ref main --model qwen3-8-27b configure/repo-two-agents
+```
+
+- **`--model` is required**, as a bare model ID: the results are filed under it, so it holds no `/`.
+- **Provider**: when the Setting `remote.base_url` is set, every run goes through that gateway, as a remote OpenCode run does. The command sets `OPENCODE_CONFIG_CONTENT` to a provider named `gateway`: that URL, the provider package `remote.gateway_api` names, the key read from `GATEWAY_API_KEY`, and the model, which the provider must list, since OpenCode refuses a model its provider does not. It runs `gateway/<model>`. Without a gateway, OpenCode's own providers take the ID: `anthropic/<model>` for a `claude-*` model with `ANTHROPIC_API_KEY`, else `openai/<model>` with `OPENAI_API_KEY`.
+- **Auth**: `GATEWAY_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, read from `remote.env` when none is exported, as in [Auth](#auth).
+- **Home**: the adapter makes `~/.config/opencode` in the run's home, which `install.sh opencode <parts>` needs. `--standalone` runs OpenCode's own server in that home, not this machine's background service.
+- **Caps**: OpenCode has no turn or cost cap flag, so only `secs` stops a run, by `capped`; `turns` and `cost_usd` are checked after the run ([Caps](#caps)). `turns` counts the top-level session's `step_finish` events, one per model call.
+- **Tokens, subagents and version**: a subagent runs as a child session in the background, and its events never reach the stream. So the adapter reads the run's own database (`~/.local/share/opencode/opencode.db` in the run's home), read-only and from its session tables only. It counts each assistant message's tokens under its model's bare ID, for the top-level session and every session below it. Each session below it is one subagent. The version that wrote the top-level session is `tool_version`. Reasoning tokens count as output, and a cache write as `cacheWrite5m`. Without the database, the stream's `step_finish` tokens count under `unknown`.
+- **Final answer**: the text of the run's last text part.
+- **A tool error**: a run is saved with `error: tool` when an `error` event came or no `step_finish` did (killed or cut off), and `error: auth` when an error event's `status` is 401.
+- **Proven so far**: with OpenCode 2.5.1 and `qwen3-8-27b` through a LiteLLM gateway (`openai-chat`), `configure/repo-two-agents` and `review-pr/task-seeded` passed, and a run that started a `general` subagent counted it and its tokens. The runs without a gateway (`anthropic/<model>`, `openai/<model>`) and the `anthropic` and `openai-responses` gateway APIs have not run yet.
 
 ### Remote
 

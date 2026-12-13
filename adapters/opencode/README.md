@@ -35,4 +35,4 @@ OpenCode also reads an `opencode.jsonc` of yours beside `opencode.json`, so `ins
 
 `uninstall.sh opencode` removes every link above. From `opencode.json` it removes only the rules and servers it merged, and leaves the rest as it was.
 
-Not wired yet: evals.
+Evals run on OpenCode through `evals/_runner/adapters/opencode.py` ([docs/evals.md](../../docs/evals.md#opencode)).
