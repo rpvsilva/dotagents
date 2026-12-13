@@ -66,7 +66,7 @@ flowchart LR
 | `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
 | Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ✅ |
-| Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | 🟡 ⁶ |
+| Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
 | Plugins and mods | ✅ | ❌ | ❌ | ❌ | ❌ |

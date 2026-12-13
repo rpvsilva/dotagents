@@ -31,6 +31,8 @@
   - A new `opencode.json` is made private, since it may hold those filled values.
   - OpenCode 2.5.1's `opencode mcp list` shows no servers under `--standalone`; check the config with `opencode debug config` instead.
 
+**Remote runs** (the `remote-subagents` skill) need nothing here: OpenCode's `shell` tool takes `background: true`, so a session starts `remote-agent` in the background as the skill says, several at once, keeps working, and reads the run's output from the file OpenCode keeps for it. The outcome comes from `remote-agent result`, as from any tool.
+
 OpenCode also reads an `opencode.jsonc` of yours beside `opencode.json`, so `install.sh` never touches it.
 
 `uninstall.sh opencode` removes every link above. From `opencode.json` it removes only the rules and servers it merged, and leaves the rest as it was.
