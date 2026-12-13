@@ -2,7 +2,7 @@
 name with `load()`; there is no registry, so adding a tool is adding a file.
 
 An adapter module holds:
-- `INSTALL_WORD`: the tool word `install.sh` takes (`claude`, `codex`, `cursor`).
+- `INSTALL_WORD`: the tool word `install.sh` takes (`claude`, `codex`, `cursor`, `pi`, `opencode`).
 - `AUTH_VARS`: the env vars the tool authenticates with, passed to its process only and scrubbed from kept files.
 - `USES_CASE_MODEL`: true when the case's `model` is this tool's; else the runner needs `--model`.
 - `RENEW`: one short phrase saying how to renew the tool's auth, which the runner's auth stop line prints.

@@ -68,7 +68,7 @@ flowchart LR
 | Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | 🟡 ⁶ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ❌ ⁸ |
+| Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
 | Plugins and mods | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ | ❌ |
 
@@ -79,7 +79,6 @@ flowchart LR
 5. Not needed: Cursor's guard hooks already approve what they pass, Codex hooks cannot approve, and Pi and OpenCode's default agents never ask.
 6. `remote-agent` runs from any shell, but starting it from these tools is untested.
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
-8. Not wired yet for OpenCode ([adapters/opencode/README.md](adapters/opencode/README.md)).
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
