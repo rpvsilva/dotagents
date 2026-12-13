@@ -239,6 +239,20 @@ assert_link "$home/.agents/bin/remote-agent" "$REPO/scripts/remote-agent.sh"
 assert_link "$home/.agents/bin/settings" "$REPO/scripts/settings.sh"
 assert_link "$home/.agents/bin/capped" "$REPO/scripts/capped"
 assert_link "$home/.agents/bin/build-epic" "$REPO/adapters/claude/build-epic/launch.sh"
+# A skill's link out of skills/ is linked under ~/.agents too, so it resolves textually from ~/.agents/skills/<skill>/
+# (as OpenCode reads it), not only through the skill's link into the repo.
+outside=0
+for s in "${skills[@]}"; do
+  while IFS= read -r p; do
+    assert_link "$home/.agents/$p" "$REPO/$p"
+    outside=$((outside + 1))
+  done < <("$REPO/scripts/parts.sh" links "$s")
+done
+[ "$outside" -gt 0 ] || fail "no skill links out of skills/: the ~/.agents links went untested"
+if ! python3 -c 'import os, sys; sys.exit(not os.path.isfile(os.path.normpath(sys.argv[1])))' \
+  "$home/.agents/skills/remote-subagents/../../remote/README.md"; then
+  fail "remote-subagents' link to remote/README.md does not resolve textually from ~/.agents/skills"
+fi
 assert_link "$home/.claude/CLAUDE.md" "$REPO/global/AGENTS.md"
 assert_link "$home/.codex/AGENTS.md" "$REPO/global/AGENTS.md"
 for a in "$REPO"/adapters/claude/agents/*.md; do assert_link "$home/.claude/agents/$(basename "$a")" "$a"; done
@@ -489,6 +503,7 @@ want_remote=".agents/bin/capped -> $REPO/scripts/capped
 .agents/bin/settings -> $REPO/scripts/settings.sh
 .agents/hooks/lib.sh -> $REPO/scripts/hooks/lib.sh
 .agents/hooks/secret-patterns.txt -> $REPO/scripts/hooks/secret-patterns.txt
+.agents/remote/README.md -> $REPO/remote/README.md
 .agents/skills/_shared -> $REPO/skills/_shared
 .agents/skills/configure -> $REPO/skills/configure
 .agents/skills/remote-subagents -> $REPO/skills/remote-subagents

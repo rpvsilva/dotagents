@@ -351,9 +351,28 @@ drop_gum() {
   echo "  deleted $HOME/.agents/bin/gum"
 }
 
+# The links install.sh made under ~/.agents for the skills' links out of skills/ (scripts/parts.sh links): each goes
+# once no skill still installed links to it, then the folders it emptied.
+unlink_outside() {
+  local s p d keep=""
+  for s in $(parts list | awk -F '\t' '$2 == "skill" { print $1 }'); do
+    if installed "$s" skill && ! gone "$s"; then keep="$keep$(parts links "$s")"$'\n'; fi
+  done
+  for s in $(parts list | awk -F '\t' '$2 == "skill" { print $1 }'); do
+    while IFS= read -r p; do
+      if [ -z "$p" ] || grep -qxF "$p" <<<"$keep"; then continue; fi
+      unlink_ours "$HOME/.agents/$p"
+      [ "$dry" -eq 1 ] && continue
+      d="${p%/*}"
+      while [ "$d" != "$p" ] && rmdir "$HOME/.agents/$d" 2>/dev/null; do p="$d"; d="${d%/*}"; done
+    done < <(parts links "$s")
+  done
+}
+
 uninstall_shared() {
   echo "shared"
   unlink_parts "$SHARED_SKILLS" "" skill
+  unlink_outside
   if [ ${#words[@]} -gt 0 ]; then
     # Core (the hooks library, settings, capped) stays: only the removed parts' links go.
     unlink_parts "$HOME/.agents/hooks" .sh hook

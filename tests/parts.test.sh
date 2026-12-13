@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs scripts/parts.sh on a throwaway fixture repo (PARTS_REPO) and checks every subcommand: the parts it finds,
 # their needs, the closure of a selection (core always in, optional needs only on request, cycles end) and the files
-# each part ships. Then checks the real repo's groups.json through the script's own path.
+# each part ships, and the links a skill makes outside skills/. Then checks the real repo's groups.json through the script's own path.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,12 +26,14 @@ mk groups.json '{"core": {"about": "Always installed."}, "a": {"about": "Group a
 mk skills/_shared/conventions.md
 mk skills/configure/SKILL.md
 mk skills/configure/needs.json '{"group": "core", "needs": {"beta": "optional"}}'
-mk skills/alpha/SKILL.md
-mk skills/alpha/alpha-agent-brief.md
+mk skills/alpha/SKILL.md '[r](../../remote/README.md#setup) [b](../beta/SKILL.md) [w](https://example.com/x) [m](../../docs/missing.md)'
+mk skills/alpha/alpha-agent-brief.md '[r](../../remote/README.md) [s](scripts/run.py) [d](../../docs/guide.md)'
 mk skills/alpha/scripts/run.py
 mk adapters/claude/alpha/extract.py
 mk skills/alpha/needs.json '{"group": "a", "needs": {"gamma": "required", "beta": "optional"}, "agents": ["alpha-agent"]}'
 mk skills/gamma/SKILL.md
+mk skills/gamma/steps/go.md '[d](../../../docs/guide.md) [a](../../alpha/SKILL.md)'
+mk docs/guide.md
 mk skills/gamma/needs.json '{"group": "a", "needs": {"alpha": "required"}}'
 mk skills/beta/SKILL.md
 mk skills/beta/needs.json '{"group": "b", "needs": {"guard": "required", "alpha-agent": "required"}}'
@@ -149,12 +151,23 @@ for args in "bogus" "" "list extra" "groups extra" "needs" "needs alpha beta" "o
   grep -qE '^(usage|parts): ' "$SANDBOX/err" || fail "'$args': no usage or error on stderr"
 done
 
+# links: what a skill's markdown links reach outside skills/, existing, once each and sorted, from any depth; links
+# inside skills/, URLs and missing files are left out; another kind of part has none; an unknown part exits 2.
+same "$(parts links alpha)" "docs/guide.md
+remote/README.md" "links alpha: wrong outside paths"
+same "$(parts links gamma)" "docs/guide.md" "links gamma: a nested file's link resolved wrong"
+same "$(parts links beta)" "" "links beta: a skill without outside links printed some"
+same "$(parts links remote)" "" "links remote: a folder part printed links"
+rc=0; parts links nope >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 2 ] || fail "links nope: exit $rc, expected 2"
+
 # files: the repo paths each part ships.
 same "$(parts files alpha)" "skills/alpha/SKILL.md
 skills/alpha/alpha-agent-brief.md
 skills/alpha/needs.json
 skills/alpha/scripts/run.py
-adapters/claude/alpha/extract.py" "files alpha: wrong skill folder or tool helper files"
+docs/guide.md
+adapters/claude/alpha/extract.py" "files alpha: wrong skill folder, linked doc (not remote/README.md) or tool helper files"
 # _shared stands for core: its folder, Settings, capped and the hooks library.
 same "$(parts files _shared)" "skills/_shared/conventions.md
 scripts/settings.sh
