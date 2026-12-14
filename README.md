@@ -57,8 +57,8 @@ flowchart LR
 
 | Feature | Claude Code | Codex | Cursor | Pi | OpenCode |
 |---|:---:|:---:|:---:|:---:|:---:|
-| Skills | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Global instructions (`global/AGENTS.md`) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Skills | ✅ | ✅ | ✅ ⁸ | ✅ | ✅ |
+| Global instructions (`global/AGENTS.md`) | ✅ | ✅ | ❌ ⁹ | ✅ | ✅ |
 | Subagents | ✅ | ✅ | ✅ | ✅ ¹ | ✅ |
 | MCP servers | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ❌ ² | ✅ | ✅ |
@@ -76,9 +76,11 @@ flowchart LR
 2. Cursor's deny list matches only a command's first word, so it cannot deny `gh pr review` without denying all of `gh`.
 3. Shell commands only: Codex's file tools are not checked.
 4. Shell commands and file reads: edits and writes are not checked.
-5. Not needed: Cursor's guard hooks already approve what they pass, Codex hooks cannot approve, and Pi and OpenCode's default agents never ask.
+5. Not needed: Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask. Codex can approve through its `PermissionRequest` hook, which is not wired yet.
 6. `remote-agent` runs from any shell, but starting it from these tools is untested.
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
+8. Cursor (now Grok Build) reads `~/.agents/skills` itself, which `install.sh` fills.
+9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 

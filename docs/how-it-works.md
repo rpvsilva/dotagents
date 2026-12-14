@@ -62,8 +62,8 @@ About `~/.agents/hooks/`: it's a real folder holding one link per file. `lib.sh`
 
 | What | Claude Code | Codex | Cursor | Pi | OpenCode |
 |---|---|---|---|---|---|
-| Global instructions (`global/AGENTS.md`) | link: `~/.claude/CLAUDE.md` | link: `~/.codex/AGENTS.md` | not wired yet | link: `~/.pi/agent/AGENTS.md` | link: `~/.config/opencode/AGENTS.md` |
-| Skills | link: `~/.claude/skills/<skill>` | reads `~/.agents/skills` | not wired yet | reads `~/.agents/skills` | reads `~/.agents/skills` and `~/.claude/skills` |
+| Global instructions (`global/AGENTS.md`) | link: `~/.claude/CLAUDE.md` | link: `~/.codex/AGENTS.md` | none: Cursor keeps user rules in its settings, not in a file | link: `~/.pi/agent/AGENTS.md` | link: `~/.config/opencode/AGENTS.md` |
+| Skills | link: `~/.claude/skills/<skill>` | reads `~/.agents/skills` | reads `~/.agents/skills` | reads `~/.agents/skills` | reads `~/.agents/skills` and `~/.claude/skills` |
 | Subagents | link: `~/.claude/agents/*.md` | link: `~/.codex/agents/*.toml` | link: `~/.cursor/agents/*.md` | link: `~/.pi/agent/agents/*.md` (needs pi-subagents) | link: `~/.config/opencode/agents/*.md` |
 | Hooks | merge: `~/.claude/settings.json` | merge: `~/.codex/hooks.json` | merge: `~/.cursor/hooks.json` | link: an extension per hook in `~/.pi/agent/extensions/` | link: a plugin per hook in `~/.config/opencode/plugins/` |
 | Guardrails | merge: `~/.claude/settings.json` | link: `~/.codex/rules/` | none (see adapter) | link: `~/.pi/agent/extensions/agent-identity.ts` | merge: `permissions` in `~/.config/opencode/opencode.json` |

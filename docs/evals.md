@@ -219,7 +219,7 @@ CURSOR_API_KEY=... python3 -I evals/run.py --tool cursor --ref main --model gpt-
 
 - **Auth**: `CURSOR_API_KEY` alone, reaching the `cursor-agent` process only, as in [Auth](#auth): never `--api-key`, so the key stays out of argv. The home is throwaway, so a saved `cursor-agent login` is never read.
 - **`--model` is required.** A case's `model` is a Claude ID, which the command will not pass to Cursor, so it refuses to start without `--model <full model ID>`. It goes to `cursor-agent --model`, and the results are filed under it.
-- **Home**: the adapter makes `~/.cursor` in the run's home, then `install.sh cursor <parts>` installs the case's parts into it. That links subagents, hooks and MCP servers, not skills: see the [Cursor adapter](../adapters/cursor/README.md) for what is wired.
+- **Home**: the adapter makes `~/.cursor` in the run's home, then `install.sh cursor <parts>` installs the case's parts into it. That links skills into `~/.agents/skills`, which Cursor reads, and subagents, hooks and MCP servers: see the [Cursor adapter](../adapters/cursor/README.md) for what is wired.
 - **Caps**: Cursor has no turn or cost cap flag, so only `secs` stops a run, by `capped`. `turns` counts the run's `assistant` events (one per complete message, so an approximation), and a run over its `turns` cap is saved as `capped: turns` after the fact ([Caps](#caps)). `duration_s` is the `result` event's `duration_ms`.
 - **Tokens**: none. Cursor's `stream-json` and `json` output carry no token usage, so `tokens` is `null`.
 - **Model and version**: the results are filed under `--model`; the events name no tool version, so `tool_version` is `null`.
