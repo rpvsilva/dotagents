@@ -233,6 +233,12 @@ install_cursor() {
   echo "cursor"
   link_each "$HOME/.cursor/agents" "$REPO"/adapters/cursor/agents/*.md
   merge --each "$REPO/adapters/cursor/hooks" "$HOME/.cursor/hooks.json"
+  # The agent-identity guardrail, with global: a hook script, since Cursor's deny list matches only a first word.
+  if has global; then
+    link "$REPO/adapters/cursor/global/agent-identity.sh" "$HOME/.cursor/hooks/agent-identity.sh"
+    "$REPO/scripts/merge-json.sh" "$REPO/adapters/cursor/global/agent-identity.json" "$HOME/.cursor/hooks.json" "$BACKUP" ||
+      failed=1
+  fi
   if has mcp; then mcp cursor; fi
 }
 

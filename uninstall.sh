@@ -287,6 +287,10 @@ uninstall_cursor() {
   echo "cursor"
   unlink_parts "$HOME/.cursor/agents" .md agent
   unmerge_hooks "$REPO/adapters/cursor/hooks" "$HOME/.cursor/hooks.json"
+  if gone global; then
+    unmerge "$HOME/.cursor/hooks.json" '["/.cursor/hooks/agent-identity.sh"]' "$REPO/adapters/cursor/global/agent-identity.json"
+    unlink_ours "$HOME/.cursor/hooks/agent-identity.sh"
+  fi
   gone mcp || return 0
   local file="$HOME/.cursor/mcp.json"
   [ -s "$file" ] || return 0
