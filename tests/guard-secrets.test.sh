@@ -105,7 +105,16 @@ path_cases() {
   run block '{"tool_name": "NotebookEdit", "tool_input": {"notebook_path": "secrets/a.ipynb"}}' "NotebookEdit on secrets/"
   run block '{"command": "cat .env", "hook_event_name": "beforeShellExecution"}' "Cursor's top-level command"
   run allow '{"command": "cat .env.example", "hook_event_name": "beforeShellExecution"}' "Cursor's top-level command, an example"
+  # Codex's apply_patch: the files its header lines name are judged; the patch body is never a command.
+  patch block $'*** Begin Patch\n*** Add File: config/.env\n+KEY=1\n*** End Patch' "adding a secret file"
+  patch block $'*** Begin Patch\n*** Update File: src/app.ts\n@@\n-a\n+b\n*** Update File: certs/server.key\n@@\n-a\n+b\n*** End Patch' "the second file a secret"
+  patch block $'*** Begin Patch\r\n*** Delete File: .env\r\n*** End Patch\r\n' "deleting a secret file, CRLF lines"
+  patch block $'*** Begin Patch\n*** Update File: a.txt\n*** Move to: secrets/a.txt\n@@\n-a\n+b\n*** End Patch' "moving a file into secrets/"
+  patch allow $'*** Begin Patch\n*** Update File: docs/setup.md\n@@\n-x\n+run cat .env, then source .env\n*** End Patch' "a body naming a secret file"
+  patch allow $'*** Begin Patch\n*** Add File: .env.example\n+KEY=\n*** End Patch' "adding an example file"
 }
+# A Codex apply_patch call with patch $2, named $3.
+patch() { run "$1" "{\"tool_name\": \"apply_patch\", \"tool_input\": {\"command\": $(str "$2")}}" "apply_patch: $3"; }
 background
 path_cases
 

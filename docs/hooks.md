@@ -41,7 +41,7 @@ Secret files are `.env*`, `*.pem`, `*.key`, SSH private keys, `.netrc`, `.aws/cr
 
 **Why:** what the agent never reads, it can't leak, and what's never committed doesn't haunt your git history.
 
-**Coverage:** Claude Code (shell, Read, Edit, Write, Grep), Codex (shell), Cursor (shell, file reads, Write, StrReplace, Grep), Pi (bash, read, edit, write, grep, find, ls), OpenCode (shell, read, edit, write, grep, glob).
+**Coverage:** Claude Code (shell, Read, Edit, Write, Grep), Codex (shell, `apply_patch`: the files its patch adds, updates, deletes or moves to), Cursor (shell, file reads, Write, StrReplace, Grep), Pi (bash, read, edit, write, grep, find, ls), OpenCode (shell, read, edit, write, grep, glob).
 
 ## ✅ `allow-task-cleanup`
 
@@ -54,7 +54,7 @@ For anything else it has no opinion, and the tool asks you as usual.
 
 **Why:** `build-epic` and `security-audit` can tidy up and keep running unattended, without any risk to unmerged work.
 
-**Claude Code only:** Cursor's guard hooks already approve what they pass, and Codex hooks can't approve.
+**Claude Code and Codex:** Claude through `PreToolUse`, Codex through `PermissionRequest`, which runs only when Codex would ask. Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask.
 
 ## 📊 `telemetry-save`
 

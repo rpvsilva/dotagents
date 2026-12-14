@@ -64,7 +64,7 @@ flowchart LR
 | Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
-| `allow-task-cleanup` hook | ✅ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
+| `allow-task-cleanup` hook | ✅ | 🟡 ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
 | Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -74,13 +74,14 @@ flowchart LR
 
 1. Through [pi-subagents](https://github.com/nicobailon/pi-subagents), which `install.sh pi` installs.
 2. A `beforeShellExecution` hook, since Cursor's deny list matches only a command's first word.
-3. Shell commands only: Codex's file tools are not checked.
+3. Shell commands, and file edits through `apply_patch`; the edit check is not yet proven by a real run. Codex has no file-read tool of its own: it reads through the shell.
 4. Shell commands, file reads, and edits and writes through a `preToolUse` hook; the edit check is not yet proven by a real run.
-5. Not needed: Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask. Codex can approve through its `PermissionRequest` hook, which is not wired yet.
+5. Not needed: Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask.
 6. `remote-agent` runs from any shell, but starting it from these tools is untested.
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
 8. Cursor (now Grok Build) reads `~/.agents/skills` itself, which `install.sh` fills.
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
+10. Through Codex's `PermissionRequest` hook; not yet proven by a real run.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -154,7 +155,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 |---|---|---|
 | `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi, OpenCode |
 | `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi, OpenCode |
-| `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude |
+| `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude, Codex |
 | `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Pi, OpenCode |
 
 ### 🔌 MCP servers
