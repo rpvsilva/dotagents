@@ -152,7 +152,7 @@ case "$cmd" in
       mcp) [ ! -f mcp/servers.json ] || echo mcp/servers.json ;;
       global)
         for f in global/AGENTS.md adapters/claude/settings/*.json adapters/codex/rules/*.rules \
-          adapters/claude/plugins.txt adapters/pi/global/*.ts adapters/opencode/global/*.json; do
+          adapters/claude/plugins.txt adapters/pi/global/*.ts adapters/opencode/global/*.json adapters/cursor/global/*; do
           [ ! -f "$f" ] || echo "$f"
         done
         ;;

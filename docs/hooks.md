@@ -41,7 +41,7 @@ Secret files are `.env*`, `*.pem`, `*.key`, SSH private keys, `.netrc`, `.aws/cr
 
 **Why:** what the agent never reads, it can't leak, and what's never committed doesn't haunt your git history.
 
-**Coverage:** Claude Code (shell, Read, Edit, Write, Grep), Codex (shell, `apply_patch`: the files its patch adds, updates, deletes or moves to), Cursor (shell, file reads), Pi (bash, read, edit, write, grep, find, ls), OpenCode (shell, read, edit, write, grep, glob).
+**Coverage:** Claude Code (shell, Read, Edit, Write, Grep), Codex (shell, `apply_patch`: the files its patch adds, updates, deletes or moves to), Cursor (shell, file reads, Write, StrReplace, Grep), Pi (bash, read, edit, write, grep, find, ls), OpenCode (shell, read, edit, write, grep, glob).
 
 ## ✅ `allow-task-cleanup`
 

@@ -61,7 +61,7 @@ flowchart LR
 | Global instructions (`global/AGENTS.md`) | ✅ | ✅ | ❌ ⁹ | ✅ | ✅ |
 | Subagents | ✅ | ✅ | ✅ | ✅ ¹ | ✅ |
 | MCP servers | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ❌ ² | ✅ | ✅ |
+| Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | 🟡 ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
@@ -73,9 +73,9 @@ flowchart LR
 | Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ | ❌ |
 
 1. Through [pi-subagents](https://github.com/nicobailon/pi-subagents), which `install.sh pi` installs.
-2. Cursor's deny list matches only a command's first word, so it cannot deny `gh pr review` without denying all of `gh`.
+2. A `beforeShellExecution` hook, since Cursor's deny list matches only a command's first word.
 3. Shell commands, and file edits through `apply_patch`; the edit check is not yet proven by a real run. Codex has no file-read tool of its own: it reads through the shell.
-4. Shell commands and file reads: edits and writes are not checked.
+4. Shell commands, file reads, and edits and writes through a `preToolUse` hook; the edit check is not yet proven by a real run.
 5. Not needed: Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask.
 6. `remote-agent` runs from any shell, but starting it from these tools is untested.
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
