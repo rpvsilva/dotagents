@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Saves a Claude Code, Pi or OpenCode session's whole run as ~/.agents/telemetry/<session id>.json when the session
-# ends (Claude's SessionEnd hook; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts; each end of an
-# OpenCode run, through adapters/opencode/hooks/telemetry-save.ts), unless the telemetry Setting auto_save is false. A
-# session that ends again overwrites its file.
+# Saves a Claude Code, Codex, Pi or OpenCode session's whole run as ~/.agents/telemetry/<session id>.json when the
+# session ends (Claude's and Codex's SessionEnd hook; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts;
+# each end of an OpenCode run, through adapters/opencode/hooks/telemetry-save.ts), unless the telemetry Setting
+# auto_save is false. A session that ends again overwrites its file.
 # Input: the hook's JSON on stdin, with .transcript_path (the session's .jsonl; for OpenCode, its database), .session_id
-# and .cwd, and .tool: "pi" picks adapters/pi/telemetry/extract.py, "opencode" adapters/opencode/telemetry/extract.py
-# (given the database as --db and the session as --session), anything else (Claude Code sends none) the Claude
-# extractor.
+# and .cwd, and .tool (else the first argument, as Codex's hook passes `codex`, its payload having no .tool): "pi"
+# picks adapters/pi/telemetry/extract.py, "codex" adapters/codex/telemetry/extract.py (on the session's rollout file),
+# "opencode" adapters/opencode/telemetry/extract.py (given the database as --db and the session as --session),
+# anything else (Claude Code sends none) the Claude extractor.
 # The file is named after .session_id when it is a safe name (only A-Z a-z 0-9 . _ -, no ".."), else after the
 # transcript's name: a native Windows path (C:\...\<id>.jsonl) may not split on "/". Neither safe, or an OpenCode
 # session id that is not safe: nothing is saved.
@@ -22,6 +23,7 @@ transcript="$(jq -r '.transcript_path // empty' <<<"$input" 2>/dev/null)" || exi
 session_id="$(jq -r '.session_id | strings' <<<"$input" 2>/dev/null)" || exit 0
 cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)" || exit 0
 tool="$(jq -r '.tool | strings' <<<"$input" 2>/dev/null)" || exit 0
+tool="${tool:-${1:-}}"
 [ -f "$transcript" ] || exit 0
 cwd="${cwd:-$PWD}"
 
@@ -38,7 +40,7 @@ if [ -L "$self" ]; then
   case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
 fi
 here="$(CDPATH='' cd "$(dirname "$self")" 2>/dev/null && pwd -P)" || exit 0
-case "$tool" in pi | opencode) ;; *) tool=claude ;; esac
+case "$tool" in pi | codex | opencode) ;; *) tool=claude ;; esac
 extract="${TELEMETRY_EXTRACT:-$here/../../adapters/$tool/telemetry/extract.py}"
 [ -f "$extract" ] || exit 0
 

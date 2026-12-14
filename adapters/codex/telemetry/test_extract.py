@@ -1,0 +1,177 @@
+"""Tests for the Codex extractor, on hand-written Codex rollouts in a throwaway sessions folder."""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE / "extract.py"
+THREAD = "019b1c2e-7a10-7d3e-9f00-1a2b3c4d5e6f"
+CHILD = "019b1c2e-9999-7d3e-9f00-1a2b3c4d5e6f"
+
+
+def at(second):
+    return f"2026-12-14T10:{second // 60:02d}:{second % 60:02d}.000Z"
+
+
+def line(second, kind, payload):
+    return {"timestamp": at(second), "type": kind, "payload": payload}
+
+
+def event(second, **payload):
+    return line(second, "event_msg", payload)
+
+
+def item(second, **payload):
+    return line(second, "response_item", payload)
+
+
+def tokens(input_tokens, cached, output):
+    return {"input_tokens": input_tokens, "cached_input_tokens": cached, "cache_write_input_tokens": 0,
+            "output_tokens": output, "reasoning_output_tokens": 0, "total_tokens": input_tokens + output}
+
+
+def record(second, usage, model="gpt-5.5-codex"):
+    return line(second, "token_usage_record", {"thread_id": THREAD, "response_id": f"resp_{second}", "model": model,
+                                               "usage": usage, "turn_token_usage": usage, "thread_token_usage": usage})
+
+
+def call(second, call_id, name, args):
+    return item(second, type="function_call", name=name, arguments=json.dumps(args), call_id=call_id)
+
+
+def output(second, call_id, text="ok"):
+    return item(second, type="function_call_output", call_id=call_id, output=text)
+
+
+def meta(thread, mode="paginated", **extra):
+    return line(0, "session_meta", {"session_id": THREAD, "id": thread, "timestamp": at(0), "cwd": "/w",
+                                    "originator": "codex_cli_rs", "cli_version": "0.130.0", "source": "cli",
+                                    "model_provider": "openai", "history_mode": mode, **extra})
+
+
+def typed(second, text):
+    return event(second, type="item_completed", thread_id=THREAD, turn_id="t1",
+                 item={"type": "UserMessage", "id": "u", "content": [{"type": "text", "text": text}]})
+
+
+PAGINATED = [
+    meta(THREAD),
+    event(1, type="task_started", turn_id="t1"),
+    line(1, "turn_context", {"turn_id": "t1", "cwd": "/w", "model": "gpt-5.5-codex"}),
+    item(1, type="message", role="user", content=[{"type": "input_text", "text": "<environment_context>x"}]),
+    item(1, type="message", role="user", content=[{"type": "input_text", "text": "fix the test"}]),
+    typed(1, "fix the test"),
+    call(2, "c1", "exec_command", {"cmd": "pytest -q"}),
+    output(5, "c1", "1 failed"),
+    record(5, tokens(9000, 4000, 200)),
+    item(6, type="custom_tool_call", call_id="c2", name="apply_patch",
+         input="*** Begin Patch\n*** Update File: parser.py\n@@\n-a\n+b\n*** End Patch\n"),
+    item(7, type="custom_tool_call_output", call_id="c2", output="Success."),
+    call(7, "c3", "exec_command", {"cmd": "cat /home/u/.agents/skills/to-epic/SKILL.md"}),
+    output(8, "c3"),
+    record(8, tokens(10000, 9000, 100)),
+    call(10, "c4", "spawn_agent", {"agent_type": "source-reader", "message": "read notes.md\nthen report"}),
+    output(11, "c4", json.dumps({"agent_id": CHILD, "nickname": "Reader"})),
+    record(11, tokens(11000, 10000, 50)),
+    item(70, type="message", role="assistant", content=[{"type": "output_text", "text": "done"}]),
+    record(70, tokens(12000, 11000, 30)),
+    event(70, type="task_complete", turn_id="t1"),
+]
+
+CHILD_LOG = [
+    meta(CHILD, parent_thread_id=THREAD, agent_role="source-reader", agent_nickname="Reader",
+         source={"subagent": {"thread_spawn": {"parent_thread_id": THREAD, "depth": 1}}}),
+    line(12, "turn_context", {"cwd": "/w", "model": "gpt-5.5-mini"}),
+    call(13, "k1", "exec_command", {"cmd": ["bash", "-lc", "cat notes.md"]}),
+    output(14, "k1"),
+    record(14, tokens(3000, 0, 40), model="gpt-5.5-mini"),
+]
+
+LEGACY = [
+    meta(THREAD, mode="legacy"),
+    line(1, "turn_context", {"cwd": "/w", "model": "gpt-5.1-codex"}),
+    item(1, type="message", role="user", content=[{"type": "input_text", "text": "list files"}]),
+    event(1, type="user_message", message="list files", local_images=[], text_elements=[]),
+    item(2, type="local_shell_call", call_id="s1", status="completed",
+         action={"type": "exec", "command": ["ls", "-la"]}),
+    event(3, type="token_count", info={"total_token_usage": tokens(500, 100, 20),
+                                       "last_token_usage": tokens(500, 100, 20), "model_context_window": 1000}),
+    event(3, type="token_count", info={"total_token_usage": tokens(500, 100, 20),
+                                       "last_token_usage": tokens(500, 100, 20), "model_context_window": 1000}),
+    event(4, type="token_count", info=None, rate_limits={}),
+    event(9, type="token_count", info={"total_token_usage": tokens(1100, 600, 30),
+                                       "last_token_usage": tokens(600, 500, 10), "model_context_window": 1000}),
+]
+
+
+class ExtractTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.sessions = Path(self.tmp.name) / "sessions" / "2026" / "12" / "14"
+        self.sessions.mkdir(parents=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, lines):
+        path = self.sessions / name
+        path.write_text("".join(json.dumps(x) + "\n" for x in lines))
+        return path
+
+    def run_extract(self, session, *extra):
+        return subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--whole", "--cwd",
+                               self.tmp.name, *extra], capture_output=True, text=True)
+
+    def extract(self, session):
+        proc = self.run_extract(session)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_paginated_session_with_a_subagent(self):
+        session = self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", PAGINATED)
+        self.write(f"rollout-2026-12-14T10-00-12-{CHILD}.jsonl", CHILD_LOG)
+        run = self.extract(session)
+        self.assertEqual((run["tool"], run["sessionId"], run["claudeVersions"]), ("codex", THREAD, ["0.130.0"]))
+        self.assertEqual(run["humanMessages"], 0)  # the first prompt starts the span; injected context is no prompt
+        first, skill = run["spans"]
+        self.assertEqual(first["skill"], None)
+        # Reading SKILL.md starts the skill's span mid-response, as Claude's Skill call does: that response is a
+        # turn in both spans, its tokens in the skill's, where it closed.
+        self.assertEqual(first["tools"], {"Bash": 1, "Edit": 1})
+        self.assertEqual(first["turns"], 2)
+        self.assertEqual(first["tokensByModel"], {"gpt-5.5-codex": {
+            "input": 5000, "output": 200, "cacheRead": 4000, "cacheWrite5m": 0, "cacheWrite1h": 0}})
+        self.assertEqual(skill["skill"], "to-epic")
+        self.assertEqual(skill["turns"], 4)  # its own three, and the subagent's one
+        self.assertEqual(skill["tools"], {"Skill": 1, "Agent": 1, "Bash": 1})
+        self.assertEqual(skill["tokensByModel"], {
+            "gpt-5.5-codex": {"input": 3000, "output": 180, "cacheRead": 30000, "cacheWrite5m": 0, "cacheWrite1h": 0},
+            "gpt-5.5-mini": {"input": 3000, "output": 40, "cacheRead": 0, "cacheWrite5m": 0, "cacheWrite1h": 0}})
+        self.assertEqual([(s["type"], s["description"]) for s in skill["subagents"]], [("source-reader", "Reader")])
+        labels = {(s["tool"], s["label"], s["seconds"]) for s in run["steps"]}
+        self.assertIn(("Bash", "pytest -q", 3.0), labels)
+        self.assertIn(("Edit", "parser.py", 1.0), labels)
+        self.assertIn(("Agent", "source-reader: read notes.md", 1.0), labels)
+        self.assertIn(("Bash", "bash -lc 'cat notes.md'", 1.0), labels)
+
+    def test_legacy_session_counts_each_new_token_count_once(self):
+        run = self.extract(self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", LEGACY))
+        (span,) = run["spans"]
+        self.assertEqual(span["turns"], 2)
+        self.assertEqual(span["tools"], {"Bash": 1})
+        self.assertEqual(span["tokensByModel"], {"gpt-5.1-codex": {
+            "input": 500, "output": 30, "cacheRead": 600, "cacheWrite5m": 0, "cacheWrite1h": 0}})
+        self.assertEqual(run["steps"][0]["label"], "ls -la")
+
+    def test_damaged_lines_are_skipped_and_an_empty_session_has_nothing(self):
+        session = self.sessions / f"rollout-x-{THREAD}.jsonl"
+        session.write_text(json.dumps(meta(THREAD)) + "\n{half a line\n")
+        proc = self.run_extract(session)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
