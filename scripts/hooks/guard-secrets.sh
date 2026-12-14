@@ -20,6 +20,9 @@
 # A guardrail against mistakes, not a security boundary: the human can still run anything themselves.
 # Input: the command as $1, or a hook's JSON on stdin with .tool_input.command or a path
 # (.tool_input.file_path / .path / .notebook_path, or Cursor's top-level .file_path), and optional .cwd.
+# Codex's file edits come as .tool_name "apply_patch" with the patch in .tool_input.command: the files its
+# `*** Add File:`, `*** Update File:`, `*** Delete File:` and `*** Move to:` lines name are judged as paths, and
+# the patch is never read as a shell command.
 # Exit 2 with the reason on stderr blocks; exit 0 lets it run.
 set -euo pipefail
 
@@ -28,13 +31,14 @@ if [ $# -gt 0 ]; then
   path=""
   cwd="$PWD"
 else
-  # One jq call for all three fields (this runs on every tool call): it prints shell assignments,
+  # One jq call for all four fields (this runs on every tool call): it prints shell assignments,
   # each value a single @sh-quoted word; a value that is not a string is quoted as its JSON text.
   fields="$(jq -r 'def str: if type == "string" then . else tojson end;
+    @sh "tool=\((.tool_name // "") | str)",
     @sh "cmd=\((.tool_input.command // .command // "") | str)",
     @sh "path=\((.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // .file_path // "") | str)",
     @sh "cwd=\((.cwd // "") | str)"')"
-  cmd="" path="" cwd=""
+  tool="" cmd="" path="" cwd=""
   eval "$fields"
   cwd="${cwd:-$PWD}"
 fi
@@ -49,6 +53,18 @@ block() {
 
 if [ -n "$path" ] && is_secret "$path"; then
   block "$path looks like a secret file; agents do not read or edit it."
+fi
+if [ "${tool:-}" = apply_patch ]; then
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in
+      '*** Add File: '* | '*** Update File: '* | '*** Delete File: '*) f="${line#*' File: '}" ;;
+      '*** Move to: '*) f="${line#'*** Move to: '}" ;;
+      *) continue ;;
+    esac
+    if is_secret "$f"; then block "$f looks like a secret file; agents do not read or edit it."; fi
+  done <<<"$cmd"
+  exit 0
 fi
 [ -n "$cmd" ] || exit 0
 

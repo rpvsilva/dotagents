@@ -291,6 +291,10 @@ has_guard() {
 has_guard "$home/.claude/settings.json"
 has_guard "$home/.codex/hooks.json"
 has_guard "$home/.cursor/hooks.json"
+jq -e '[.hooks.PermissionRequest[]? | .. | .command? | strings | select(test("allow-task-cleanup"))] | length == 1' "$home/.codex/hooks.json" >/dev/null ||
+  fail "Codex PermissionRequest allow-task-cleanup hook missing or doubled"
+jq -e '[.hooks.PreToolUse[] | select(.matcher | split("|") | index("apply_patch")) | .. | .command? | strings | select(test("guard-secrets"))] | length == 1' \
+  "$home/.codex/hooks.json" >/dev/null || fail "Codex guard-secrets does not run on apply_patch"
 jq -e '[.hooks.SessionEnd[]? | .. | .command? | strings | select(test("telemetry-save"))] | length == 1' "$home/.claude/settings.json" >/dev/null || fail "Claude SessionEnd telemetry-save hook missing or doubled"
 jq -e '.hooks.Stop[0].hooks[0].command == "orca"' "$home/.cursor/hooks.json" >/dev/null || fail "existing Cursor hook lost"
 # Each merged Cursor guard, run as Cursor runs it (a shell, the event's JSON on stdin): prints the allow Cursor needs

@@ -120,11 +120,13 @@ expect ask ''
 # The command as an argument works too.
 (cd "$R" && "$HOOK" 'git branch -D task/gh-1-x/01') || fail "argument form did not allow"
 
-# Claude's wiring prints an allow decision on approval, nothing otherwise, and never fails.
+# Claude's wiring (PreToolUse) and Codex's (PermissionRequest) print an allow decision on approval, nothing
+# otherwise, and never fail. run_snippet COMMAND [SNIPPET EVENT]
 run_snippet() {
-  local json
-  json="$(jq -n --arg c "$1" --arg d "$R" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
-  HOME="$SANDBOX/home" bash -c "$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$SNIPPET")" <<<"$json"
+  local json snippet="${2:-$SNIPPET}" event="${3:-PreToolUse}"
+  json="$(jq -n --arg c "$1" --arg d "$R" --arg e "$event" \
+    '{hook_event_name: $e, tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
+  HOME="$SANDBOX/home" bash -c "$(jq -r --arg e "$event" '.hooks[$e][0].hooks[0].command' "$snippet")" <<<"$json"
 }
 mkdir -p "$SANDBOX/home/.agents"
 ln -s "$REPO/scripts/hooks" "$SANDBOX/home/.agents/hooks"
@@ -132,6 +134,13 @@ out="$(run_snippet 'git branch -D task/gh-1-x/01')" || fail "snippet failed on a
 [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out")" = allow ] || fail "snippet did not print allow: $out"
 out="$(run_snippet 'git branch -D feat/gh-1-x')" || fail "snippet failed on no opinion"
 [ -z "$out" ] || fail "snippet printed on no opinion: $out"
+CODEX="$REPO/adapters/codex/hooks/allow-task-cleanup.json"
+[ "$(jq -r '.hooks.PermissionRequest[0].matcher' "$CODEX")" = Bash ] || fail "Codex snippet does not match Bash"
+out="$(run_snippet 'git branch -D task/gh-1-x/01' "$CODEX" PermissionRequest)" || fail "Codex snippet failed on approval"
+jq -e '.hookSpecificOutput == {hookEventName: "PermissionRequest", decision: {behavior: "allow"}}' <<<"$out" >/dev/null ||
+  fail "Codex snippet did not print allow: $out"
+out="$(run_snippet 'git branch -D feat/gh-1-x' "$CODEX" PermissionRequest)" || fail "Codex snippet failed on no opinion"
+[ -z "$out" ] || fail "Codex snippet printed on no opinion: $out"
 
 [ "$fails" -eq 0 ] || { echo "allow-task-cleanup.test.sh: $fails failure(s)"; exit 1; }
 echo "allow-task-cleanup.test.sh: ok"
