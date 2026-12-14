@@ -99,6 +99,19 @@ class AdapterTest(EvalSandbox):
             "settings": {"baseURL": URL}, "models": {MODEL: {"name": MODEL}}}}})
         self.assertEqual(argv[2:], [*RUN, "-m", f"gateway/{MODEL}", "go"])
 
+    def test_the_anthropic_api_gets_the_url_with_v1_once(self):
+        settings("set", "remote", "gateway_api", "anthropic", "--machine")
+        for url, want in [("https://gw.example/", "https://gw.example/v1"), ("https://gw.example/v1", "https://gw.example/v1"),
+                          ("https://gw.example/anthropic", "https://gw.example/anthropic/v1")]:
+            settings("set", "remote", "base_url", url, "--machine")
+            content = json.loads(self.oc.command("go", MODEL, CAPS, self.tmp)[1].partition("=")[2])
+            self.assertEqual(content["providers"]["gateway"]["settings"]["baseURL"], want, url)
+        # The Chat API takes the URL as it is.
+        settings("set", "remote", "gateway_api", "openai-chat", "--machine")
+        settings("set", "remote", "base_url", "https://gw.example/", "--machine")
+        content = json.loads(self.oc.command("go", MODEL, CAPS, self.tmp)[1].partition("=")[2])
+        self.assertEqual(content["providers"]["gateway"]["settings"]["baseURL"], "https://gw.example/")
+
     def test_remote_models_renames_the_model_for_the_gateway(self):
         settings("set", "remote", "base_url", URL, "--machine")
         settings("set", "remote", "models", "claude-haiku-5-5=openrouter/anthropic/claude-haiku-5.5,other=x/y",
