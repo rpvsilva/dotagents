@@ -19,5 +19,5 @@ while IFS= read -r part; do
     "pr review") echo "gh pr review: an agent never reviews or approves a PR as its human" >&2; exit 2 ;;
     "auth token") echo "gh auth token: an agent never borrows its human's GitHub login; use the GitHub App token" >&2; exit 2 ;;
   esac
-done < <(printf '%s\n' "$cmd" | tr ';&|()' '\n\n\n\n\n')
+done < <(printf '%s\n' "$cmd" | tr ';&|()' '\n')
 echo '{"permission":"allow"}'
