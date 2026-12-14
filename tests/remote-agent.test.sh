@@ -1788,6 +1788,17 @@ for c in "anthropic|@opencode/ai/providers/anthropic-compatible" "openai-respons
   jq -e --arg p "${c#*|}" '.providers.remote.package == $p' "$SANDBOX/opencode-config" >/dev/null \
     || fail "opencode gateway ${c%%|*}: not package ${c#*|}: $(cat "$SANDBOX/opencode-config" 2>/dev/null)"
 done
+# Its Anthropic package adds only /messages: the URL Claude Code takes gets /v1, once; another API takes it as is.
+for c in "anthropic|https://gw.example.com/|https://gw.example.com/v1" "anthropic|https://gw.example.com/v1|https://gw.example.com/v1" \
+  "openai-chat|https://gw.example.com/|https://gw.example.com/"; do
+  IFS='|' read -r api url want <<<"$c"
+  harness_config REMOTE_HARNESS=opencode REMOTE_BASE_URL="$url" REMOTE_CREDENTIAL=GATEWAY_API_KEY \
+    REMOTE_MODEL=qwen3-coder REMOTE_GATEWAY_API="$api"
+  run 0 "" || fail "opencode gateway $api $url: exited non-zero: $(cat "$SANDBOX/out")"
+  rm -f "$W/hello.txt"
+  jq -e --arg u "$want" '.providers.remote.settings.baseURL == $u' "$SANDBOX/opencode-config" >/dev/null \
+    || fail "opencode gateway $api $url: not URL $want: $(cat "$SANDBOX/opencode-config" 2>/dev/null)"
+done
 # Through a gateway OpenCode needs a model: refused before any call.
 harness_config REMOTE_HARNESS=opencode REMOTE_BASE_URL=https://gw.example.com/v1 REMOTE_CREDENTIAL=GATEWAY_API_KEY
 code=0; run 0 "" || code=$?

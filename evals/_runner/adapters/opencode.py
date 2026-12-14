@@ -83,6 +83,10 @@ def command(prompt, model, caps, work):
     package = PACKAGES.get(setting("gateway_api"))
     if package is None:
         raise ValueError(f"OpenCode does not speak remote.gateway_api '{setting('gateway_api')}'")
+    if setting("gateway_api") == "anthropic":
+        # remote.base_url is the URL Claude Code takes, which adds /v1/messages itself; this package adds only /messages.
+        url = url.rstrip("/")
+        url = url if url.endswith("/v1") else f"{url}/v1"
     name = renames().get(model, model)
     config = {"providers": {"gateway": {"name": "gateway", "env": ["GATEWAY_API_KEY"], "package": package,
                                         "settings": {"baseURL": url}, "models": {name: {"name": name}}}}}

@@ -408,8 +408,15 @@ if [ "$harness" = opencode ]; then
   mkdir -p "$oc_config"
   printf '\n%s\n' "$rules" >>"$oc_config/AGENTS.md"
   if [ -n "$base_url" ]; then
+    # remote.base_url is the URL Claude Code takes, which adds /v1/messages itself; OpenCode's Anthropic package adds
+    # only /messages, so it gets the URL with /v1 (Pi's Anthropic SDK adds /v1 itself, so Pi takes it as is).
+    oc_url="$base_url"
+    if [ "$gateway_api" = anthropic ]; then
+      oc_url="${oc_url%/}"
+      [[ "$oc_url" == */v1 ]] || oc_url="$oc_url/v1"
+    fi
     # shellcheck disable=SC2016 # jq's variables
-    jq -n --arg url "$base_url" --arg env "${cred:-GATEWAY_API_KEY}" --arg pkg "$gw_api" --arg m "$model" \
+    jq -n --arg url "$oc_url" --arg env "${cred:-GATEWAY_API_KEY}" --arg pkg "$gw_api" --arg m "$model" \
       '{"$schema": "https://opencode.ai/config.json", model: ("remote/" + $m),
         providers: {remote: {name: "remote gateway", env: [$env], package: $pkg, settings: {baseURL: $url},
           models: {($m): {name: $m}}}}}' >"$oc_config/opencode.json"

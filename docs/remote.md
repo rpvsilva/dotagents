@@ -128,7 +128,7 @@ The **harness** is the agent CLI the sandbox runs. The runner image ships all fo
 
 `setup` asks for all of these and keeps the credential in `remote.env`. Only that one credential is sent to a run, and its value is redacted everywhere a run writes. Another harness's credential stays in `remote.env`, so `REMOTE_HARNESS=codex` works for a single run too.
 
-**Gateways.** A gateway is any endpoint that speaks one of those APIs. LiteLLM's proxy speaks all three APIs, so one LiteLLM key (`GATEWAY_API_KEY`) serves every harness. OpenRouter speaks `anthropic` and `openai-chat`. `remote.gateway_api` says which API the URL speaks. `check` and every run refuse a harness that can't talk to it, rather than failing mid-run. A gateway that speaks only Chat Completions works with `opencode` and `pi`. Through a gateway, both need a model (`remote.model` or `--model`), named as the gateway names it.
+**Gateways.** A gateway is any endpoint that speaks one of those APIs. LiteLLM's proxy speaks all three APIs, so one LiteLLM key (`GATEWAY_API_KEY`) serves every harness. OpenRouter speaks `anthropic` and `openai-chat`. `remote.gateway_api` says which API the URL speaks. `check` and every run refuse a harness that can't talk to it, rather than failing mid-run. A gateway that speaks only Chat Completions works with `opencode` and `pi`. Through a gateway, both need a model (`remote.model` or `--model`), named as the gateway names it. For `anthropic`, give `remote.base_url` as Claude Code takes it, without `/v1` (`https://litellm.example.com`): Claude Code and Pi add `/v1/messages` themselves, and OpenCode gets the URL with `/v1` added, since its package adds only `/messages`.
 
 ```sh
 ~/.agents/bin/remote-agent setup   # pick "gateway", paste the URL and its key
