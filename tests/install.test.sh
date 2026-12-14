@@ -259,6 +259,7 @@ for a in "$REPO"/adapters/claude/agents/*.md; do assert_link "$home/.claude/agen
 for a in "$REPO"/adapters/codex/agents/*.toml; do assert_link "$home/.codex/agents/$(basename "$a")" "$a"; done
 for r in "$REPO"/adapters/codex/rules/*.rules; do assert_link "$home/.codex/rules/$(basename "$r")" "$r"; done
 for a in "$REPO"/adapters/cursor/agents/*.md; do assert_link "$home/.cursor/agents/$(basename "$a")" "$a"; done
+assert_link "$home/.cursor/hooks/agent-identity.sh" "$REPO/adapters/cursor/global/agent-identity.sh"
 # The guards source lib.sh (and through it secret-patterns.txt) beside themselves: the per-file links carry them.
 code=0
 "$home/.agents/hooks/guard-secrets.sh" 'cat .env' 2>/dev/null || code=$?
@@ -317,11 +318,26 @@ while IFS=$'\t' read -r event cmd; do
     beforeReadFile:*guard-secrets*)
       cursor_hook "$cmd" "$event" '{"file_path": "/repo/src/app.ts"}' allow
       cursor_hook "$cmd" "$event" '{"file_path": "/repo/.env"}' block ;;
+    preToolUse:*guard-secrets*)
+      cursor_hook "$cmd" "$event" '{"tool_name": "Write", "tool_input": {"path": "/repo/src/app.ts"}}' allow
+      cursor_hook "$cmd" "$event" '{"tool_name": "Write", "tool_input": {"path": "/repo/.env"}}' block ;;
     *) fail "Cursor hook not checked: $event: $cmd" ;;
   esac
 done < <(jq -r '.hooks | to_entries[] | .key as $e | .value[] | select((.command // "") | test("guard-")) | [$e, .command] | @tsv' \
   "$home/.cursor/hooks.json")
-[ "$cursor_hooks" -eq 3 ] || fail "wanted 3 Cursor guard hooks, found $cursor_hooks"
+[ "$cursor_hooks" -eq 4 ] || fail "wanted 4 Cursor guard hooks, found $cursor_hooks"
+jq -e '.hooks.preToolUse[] | select(.command | test("guard-secrets")) | .matcher | test("Write")' "$home/.cursor/hooks.json" >/dev/null ||
+  fail "Cursor guard-secrets preToolUse hook does not match Write"
+# The agent-identity guardrail (global): one beforeShellExecution hook, which denies gh pr review and gh auth token
+# in any command of the line and allows the rest.
+identity="$(jq -r '[.hooks.beforeShellExecution[] | .command | select(test("agent-identity"))] | if length == 1 then .[0] else empty end' \
+  "$home/.cursor/hooks.json")"
+[ -n "$identity" ] || fail "Cursor agent-identity hook missing or doubled"
+cursor_hook "$identity" beforeShellExecution '{"command": "gh pr view 1"}' allow
+cursor_hook "$identity" beforeShellExecution '{"command": "echo gh pr review"}' allow
+cursor_hook "$identity" beforeShellExecution '{"command": "gh pr review 1 --approve"}' block
+cursor_hook "$identity" beforeShellExecution '{"command": "git status && GH_TOKEN=x gh auth token"}' block
+cursor_hook "$identity" beforeShellExecution '{"command": "ls; (gh pr review 2)"}' block
 jq -e '.permissions.deny | index("Bash(gh auth token:*)") != null' "$home/.claude/settings.json" >/dev/null || fail "Claude deny rules not merged"
 jq -e '.attribution == {"commit": "", "pr": ""}' "$home/.claude/settings.json" >/dev/null || fail "Claude attribution bylines not emptied"
 
