@@ -221,6 +221,14 @@ install_codex() {
   link_each "$HOME/.codex/agents" "$REPO"/adapters/codex/agents/*.toml
   merge --each "$REPO/adapters/codex/hooks" "$HOME/.codex/hooks.json"
   if has mcp; then mcp codex; fi
+  # Codex lists skills by name alone unless omit_skill_descriptions is off (on by default since 0.177), and a model
+  # then rarely finds the skill a task needs; a user's own `= true` is kept.
+  if [ -n "${DOTAGENTS_SKIP_PLUGINS:-}" ]; then echo "  codex skill descriptions: skipped (DOTAGENTS_SKIP_PLUGINS)"
+  elif ! command -v codex >/dev/null; then echo "  codex skill descriptions: codex not on PATH, skipped"
+  elif grep -Eq '^[[:space:]]*omit_skill_descriptions[[:space:]]*=[[:space:]]*true' "$HOME/.codex/config.toml" 2>/dev/null; then
+    echo "  codex skill descriptions: turned off in Codex's config.toml, left off"
+  elif codex features disable omit_skill_descriptions >/dev/null; then echo "  codex skill descriptions: shown"
+  else echo "  codex skill descriptions: could not turn on"; failed=1; fi
   # Claude's plugins, with global: Codex reads their format (scripts/codex-plugins.sh).
   if has global; then
     if [ -n "${DOTAGENTS_SKIP_PLUGINS:-}" ]; then echo "  codex plugins: skipped (DOTAGENTS_SKIP_PLUGINS)"

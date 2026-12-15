@@ -283,9 +283,19 @@ uninstall_codex() {
       else echo "  codex plugin $id: uninstall failed"; failed=1; fi
     done < <(tr -d '\r' <"$REPO/adapters/claude/plugins.txt")
   fi
+  local file="$HOME/.codex/config.toml"
+  # The line install.sh writes to show skill descriptions, when every part goes (Codex's default comes back).
+  if [ ${#words[@]} -eq 0 ] && grep -Eq '^[[:space:]]*omit_skill_descriptions[[:space:]]*=[[:space:]]*false' "$file" 2>/dev/null; then
+    # An emptied [features] table goes too.
+    write "$file" "$(awk '
+      /^[[:space:]]*omit_skill_descriptions[[:space:]]*=[[:space:]]*false/ { next }
+      /^[[:space:]]*\[/ { if (held != "") { held = "" } if ($0 ~ /^[[:space:]]*\[features\][[:space:]]*$/) { held = $0; next } }
+      held != "" && /^[[:space:]]*$/ { held = held "\n" $0; next }
+      held != "" { print held; held = "" }
+      { print }' "$file")"
+  fi
   gone mcp || return 0
   # The marked MCP block scripts/mcp-servers.sh appends, and the blank lines before it.
-  local file="$HOME/.codex/config.toml"
   [ -e "$file" ] || return 0
   write "$file" "$(awk '
     $0 ~ /^# >>> dotagents mcp/ {skip=1}

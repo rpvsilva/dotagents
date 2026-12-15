@@ -454,6 +454,43 @@ mkdir -p "$home/.pi/agent"
 if out="$(PI_STUB_FAIL=1 pirun "$home")"; then fail "install.sh passed when pi install failed"; fi
 grep -q "'pi install npm:pi-subagents@0.90.0' failed" <<<"$out" || fail "install.sh did not name the failed command: $out"
 
+# Codex skill descriptions: without DOTAGENTS_SKIP_PLUGINS, install.sh runs `codex features disable
+# omit_skill_descriptions` (a stub codex logs its arguments and writes the line, as Codex does); a user's own
+# `omit_skill_descriptions = true` is left alone; a failing codex fails the run.
+mkdir -p "$SANDBOX/codexbin"
+cat >"$SANDBOX/codexbin/codex" <<'STUB'
+#!/usr/bin/env bash
+echo "$*" >>"$HOME/codex.log"
+[ -z "${CODEX_STUB_FAIL:-}" ] || exit 1
+[ "$*" = "features disable omit_skill_descriptions" ] || exit 0
+grep -q omit_skill_descriptions "$HOME/.codex/config.toml" 2>/dev/null ||
+  printf '\n[features]\nomit_skill_descriptions = false\n' >>"$HOME/.codex/config.toml"
+STUB
+chmod +x "$SANDBOX/codexbin/codex"
+cxrun() { HOME="$1" PATH="$SANDBOX/codexbin:$PATH" "$REPO/install.sh" codex pr-loop 2>&1; }
+home="$SANDBOX/cxdesc"
+mkdir -p "$home/.codex"
+out="$(cxrun "$home")" || fail "install.sh codex pr-loop with a stub codex exited non-zero: $out"
+grep -qx "features disable omit_skill_descriptions" "$home/codex.log" 2>/dev/null ||
+  fail "install.sh did not turn Codex's skill descriptions on: $(cat "$home/codex.log" 2>/dev/null)"
+grep -qx "omit_skill_descriptions = false" "$home/.codex/config.toml" || fail "Codex config lacks the descriptions line"
+grep -q "codex skill descriptions: shown" <<<"$out" || fail "install.sh did not say descriptions are shown: $out"
+home="$SANDBOX/cxdesc-off"
+mkdir -p "$home/.codex"
+printf '[features]\nomit_skill_descriptions = true\n' >"$home/.codex/config.toml"
+out="$(cxrun "$home")" || fail "install.sh codex pr-loop with descriptions turned off exited non-zero: $out"
+grep -q "features" "$home/codex.log" 2>/dev/null && fail "install.sh overrode the user's omit_skill_descriptions = true"
+grep -q "codex skill descriptions: turned off in Codex's config.toml, left off" <<<"$out" ||
+  fail "install.sh did not say it left descriptions off: $out"
+home="$SANDBOX/cxdesc-fail"
+mkdir -p "$home/.codex"
+if out="$(CODEX_STUB_FAIL=1 cxrun "$home")"; then fail "install.sh passed when codex features disable failed"; fi
+grep -q "codex skill descriptions: could not turn on" <<<"$out" || fail "install.sh did not report the failure: $out"
+home="$SANDBOX/cxdesc-skip"
+mkdir -p "$home/.codex"
+DOTAGENTS_SKIP_PLUGINS=1 cxrun "$home" >/dev/null
+[ ! -e "$home/codex.log" ] || fail "install.sh with DOTAGENTS_SKIP_PLUGINS called codex: $(cat "$home/codex.log")"
+
 # shared: ~/.agents only, no tool's folder.
 home="$SANDBOX/shared"
 assert_link "$home/.agents/skills/${skills[0]}" "$REPO/skills/${skills[0]}"
