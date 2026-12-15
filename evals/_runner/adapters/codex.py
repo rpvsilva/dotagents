@@ -73,7 +73,10 @@ def command(prompt, model, caps, work):
     agents = str(Path(work) / ".agents")
     if any(c in agents for c in '"\\\n'):
         raise ValueError("the work folder holds a character a TOML string cannot take as is")
+    # No approvals: `codex exec` rejects every approval request (no human to answer), so a model asking to escalate
+    # even `ls` saw its commands fail silently and flailed; with "never", a blocked command returns the sandbox's error.
     return ["codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
+            "-c", 'approval_policy="never"',
             "-c", f'sandbox_workspace_write.writable_roots=["{agents}"]', "-m", model, prompt]
 
 
