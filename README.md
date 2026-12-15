@@ -53,7 +53,7 @@ flowchart LR
 
 ## 🧭 Tool support
 
-✅ works · 🟡 partly, or not yet proven by a real run · ❌ not available
+✅ works · 🟡 partly, or not yet proven by a real run · ❌ not available · — not applicable: the tool has nothing like it
 
 | Feature | Claude Code | Codex | Cursor | Pi | OpenCode |
 |---|:---:|:---:|:---:|:---:|:---:|
@@ -69,7 +69,8 @@ flowchart LR
 | Starting remote runs from the tool | ✅ | ✅ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
-| Plugins and mods | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Plugins (`adapters/claude/plugins.txt`) | ✅ | ✅ ¹² | ❌ | ❌ | ❌ |
+| Mods | ✅ | — ¹³ | — ¹³ | — ¹³ | — ¹³ |
 | Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ | ❌ |
 
 1. Through [pi-subagents](https://github.com/nicobailon/pi-subagents), which `install.sh pi` installs.
@@ -83,6 +84,8 @@ flowchart LR
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
 10. Through Codex's `PermissionRequest` hook, which runs only when Codex would ask (proven by a real run on Codex 0.177).
 11. From Codex's session files (proven by a real run on Codex 0.177), whose format Codex calls unstable, so a Codex update may need the extractor changed. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
+12. Codex reads Claude's plugin and marketplace format, so `install.sh codex` installs the same list (proven by a real run on Codex 0.177).
+13. A mod uses Claude Code's own extension API (panes, hooks on its UI); the other tools have none.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -170,7 +173,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 
 ### ✨ Claude Code extras
 
-- **Plugins** ([`adapters/claude/plugins.txt`](adapters/claude/plugins.txt)): `mattpocock-skills`, a set of engineering skills (grilling, TDD, code review, ...).
+- **Plugins** ([`adapters/claude/plugins.txt`](adapters/claude/plugins.txt)): `mattpocock-skills`, a set of engineering skills (grilling, TDD, code review, ...), installed for Claude Code and Codex.
 - **Mods** ([`adapters/claude/mods/`](adapters/claude/mods/)): `agent-flow` adds an `/agent-flow` pane drawing the session's agents as a live org chart, with a list of every agent and its log, remote-agent runs included (this session's under the agent that started them, other sessions' in the list).
 - **build-epic launcher** ([`adapters/claude/build-epic/launch.sh`](adapters/claude/build-epic/launch.sh)): `~/.agents/bin/build-epic <epic>` starts the orchestrator with no MCP servers and only the tools a run calls, then runs `/build-epic`. See [docs/build-epic-launcher.md](docs/build-epic-launcher.md).
 - **Guardrails** ([`adapters/claude/settings/`](adapters/claude/settings/)): deny `gh pr review` and `gh auth token`, so an agent can't approve PRs or borrow the user's GitHub login, and empty Claude Code's commit and PR bylines. Codex gets the same rule in [`adapters/codex/rules/`](adapters/codex/rules/), Pi in the extension [`adapters/pi/global/agent-identity.ts`](adapters/pi/global/agent-identity.ts), and OpenCode as permission rules in [`adapters/opencode/global/agent-identity.json`](adapters/opencode/global/agent-identity.json).
