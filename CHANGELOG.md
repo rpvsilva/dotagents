@@ -1,5 +1,67 @@
 # Changelog
 
+## [2.0.0](https://github.com/rpvsilva/dotagents/compare/v1.0.0...v2.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **install:** a bare ./install.sh no longer installs the personal group; run ./install.sh personal to get it.
+
+### Features
+
+* **codex:** check apply_patch edits for secrets and approve task cleanup ([#633](https://github.com/rpvsilva/dotagents/issues/633)) ([49737ac](https://github.com/rpvsilva/dotagents/commit/49737ac59363ccdc7b973bfd58bde6e9180f4e18))
+* **codex:** install Claude's plugins for Codex ([#639](https://github.com/rpvsilva/dotagents/issues/639)) ([800c50c](https://github.com/rpvsilva/dotagents/commit/800c50c0ed446b142530f9dbdd9d537a6f6898af))
+* **codex:** save and report Codex sessions in telemetry ([#634](https://github.com/rpvsilva/dotagents/issues/634)) ([1ad63bb](https://github.com/rpvsilva/dotagents/commit/1ad63bb1ef2660601e1afb3d7028fd0c19bd04b6))
+* **cursor:** add the agent-identity guardrail and check edits for secrets ([#632](https://github.com/rpvsilva/dotagents/issues/632)) ([c8b5930](https://github.com/rpvsilva/dotagents/commit/c8b593089ce72f9c624b3372541ad755a1be399d))
+* **cursor:** save Cursor sessions in telemetry ([#644](https://github.com/rpvsilva/dotagents/issues/644)) ([4feb980](https://github.com/rpvsilva/dotagents/commit/4feb9808d95834670224614ae484d1ca74a3f9b2))
+* **evals:** rename OpenCode eval models by remote.models ([#629](https://github.com/rpvsilva/dotagents/issues/629)) ([3987628](https://github.com/rpvsilva/dotagents/commit/39876289f1a3b6ab4d6e20911946e66051c4073d))
+* **evals:** run Codex cases through the gateway without a CODEX_API_KEY ([#640](https://github.com/rpvsilva/dotagents/issues/640)) ([31c4191](https://github.com/rpvsilva/dotagents/commit/31c419137430bbc003eaf9d02f81bbb94c5381a1))
+* **evals:** run eval cases on OpenCode ([#626](https://github.com/rpvsilva/dotagents/issues/626)) ([efa4f25](https://github.com/rpvsilva/dotagents/commit/efa4f25aa68cae4a1f3b2d972757f48980c2bf7d))
+* **evals:** run eval cases on Pi ([#622](https://github.com/rpvsilva/dotagents/issues/622)) ([7fb81fb](https://github.com/rpvsilva/dotagents/commit/7fb81fb6dc7e752de7b8860ea2c697771f9e19e2))
+* **opencode:** save and report OpenCode sessions in telemetry ([#625](https://github.com/rpvsilva/dotagents/issues/625)) ([451d6ad](https://github.com/rpvsilva/dotagents/commit/451d6ad9505e693a80d94f72525851b86e0a7ad7))
+* **opencode:** wire global instructions, hooks, subagents and MCP servers for OpenCode ([#624](https://github.com/rpvsilva/dotagents/issues/624)) ([91bcee2](https://github.com/rpvsilva/dotagents/commit/91bcee2eda0694ec726ebdcc885cdccaf2aa0390))
+* **pi:** install pi-subagents from install.sh when an agent needs it ([#621](https://github.com/rpvsilva/dotagents/issues/621)) ([63d19d9](https://github.com/rpvsilva/dotagents/commit/63d19d9eed816746956d2df31f1f5dead98c2cd5))
+* **pi:** run remote-subagents from Pi through pi-subagents ([#618](https://github.com/rpvsilva/dotagents/issues/618)) ([20f1d91](https://github.com/rpvsilva/dotagents/commit/20f1d913c119bd1eba518d41788b8a1224045d78))
+* **pi:** save and report Pi sessions in telemetry ([#620](https://github.com/rpvsilva/dotagents/issues/620)) ([a43660a](https://github.com/rpvsilva/dotagents/commit/a43660a03ef862ccb9a840cec7164fa114aa2906))
+* **pi:** wire global instructions, hooks, subagents and MCP servers for Pi ([#619](https://github.com/rpvsilva/dotagents/issues/619)) ([c496813](https://github.com/rpvsilva/dotagents/commit/c49681363a30b05068dc2d2baa3990b8c14ccd30))
+* **remote:** find the cluster's warm pool, so setup no longer asks for it ([#609](https://github.com/rpvsilva/dotagents/issues/609)) ([d6a5cec](https://github.com/rpvsilva/dotagents/commit/d6a5cecba409bb7f6ee076172b394e43621afe5b))
+* **skills:** a shared byline Setting for commits, PRs, issues and comments ([#615](https://github.com/rpvsilva/dotagents/issues/615)) ([cc1f2f1](https://github.com/rpvsilva/dotagents/commit/cc1f2f1d9d2e5e8c7c012e0f60cdf450aa7e9da2))
+
+
+### Bug fixes
+
+* **codex:** read tool calls inside Codex's code-mode scripts in telemetry ([#635](https://github.com/rpvsilva/dotagents/issues/635)) ([a211c3e](https://github.com/rpvsilva/dotagents/commit/a211c3eae9c739cbfb7fbb605b8460432ab49ce6))
+* **codex:** show skill descriptions to Codex and run evals with approvals off ([#642](https://github.com/rpvsilva/dotagents/issues/642)) ([ee55f3a](https://github.com/rpvsilva/dotagents/commit/ee55f3adc9984f84e566f453efe6f27f6f1acd59))
+* **evals:** file a model id holding a slash under one folder ([#643](https://github.com/rpvsilva/dotagents/issues/643)) ([fc7f71f](https://github.com/rpvsilva/dotagents/commit/fc7f71f486a62423325dbeb849ef5051fc588607))
+* **install:** leave personal out of a bare install ([#645](https://github.com/rpvsilva/dotagents/issues/645)) ([2c683a7](https://github.com/rpvsilva/dotagents/commit/2c683a73fc85f70d7976d8733316675b6603a159))
+* **install:** link each skill's links out of skills/ under ~/.agents ([#628](https://github.com/rpvsilva/dotagents/issues/628)) ([7b942ba](https://github.com/rpvsilva/dotagents/commit/7b942ba89211877c656d6947c2c3ad209230b7d0))
+* **remote:** add /v1 to the gateway URL for OpenCode's Anthropic API ([#630](https://github.com/rpvsilva/dotagents/issues/630)) ([2ef6397](https://github.com/rpvsilva/dotagents/commit/2ef63974e693c929d4f98df955cc1531cf4fa2a4))
+* **scripts:** keep the live ruleset's extra approval for unattributed changes ([#617](https://github.com/rpvsilva/dotagents/issues/617)) ([981cced](https://github.com/rpvsilva/dotagents/commit/981cced3f182f3eeb2b07861d30810ef42c68650))
+* **scripts:** let the gate run on pull_request_target again through an Actions policy ([#616](https://github.com/rpvsilva/dotagents/issues/616)) ([6b529ed](https://github.com/rpvsilva/dotagents/commit/6b529ede9fd0a52b380c726e83e5f02ca311ae0b))
+
+
+### Documentation
+
+* compare what each tool supports in a README table ([#623](https://github.com/rpvsilva/dotagents/issues/623)) ([d95b63e](https://github.com/rpvsilva/dotagents/commit/d95b63ec89a5a20d6603a44abd9478f36cc0f5d0))
+* mark Codex allow-task-cleanup as proven ([#636](https://github.com/rpvsilva/dotagents/issues/636)) ([9fc5eb1](https://github.com/rpvsilva/dotagents/commit/9fc5eb14a6b14cb2d30558dcec2e5a35b12e9160))
+* mark Codex evals as proven ([#641](https://github.com/rpvsilva/dotagents/issues/641)) ([b10ea88](https://github.com/rpvsilva/dotagents/commit/b10ea88340c51b9135f9207c046260afdcb2f12c))
+* mark Cursor skills as supported and explain its missing global instructions ([#631](https://github.com/rpvsilva/dotagents/issues/631)) ([ea62d4c](https://github.com/rpvsilva/dotagents/commit/ea62d4ccf01990773429d3171fbb070f2cd12890))
+* mark starting remote runs from Codex as proven ([#637](https://github.com/rpvsilva/dotagents/issues/637)) ([1950512](https://github.com/rpvsilva/dotagents/commit/19505125127aca2026498359ebb09c6ba57bcf99))
+* **opencode:** mark starting remote runs from OpenCode as proven ([#627](https://github.com/rpvsilva/dotagents/issues/627)) ([151e263](https://github.com/rpvsilva/dotagents/commit/151e26319332fcbddd2faca8e8a6c123e973d880))
+
+
+### Tests
+
+* hide this machine's harness CLIs from remote-agent-check ([#638](https://github.com/rpvsilva/dotagents/issues/638)) ([558768c](https://github.com/rpvsilva/dotagents/commit/558768cc01db066f71338feec89413f321844e22))
+
+
+### Chores
+
+* **ci:** update github actions ([#613](https://github.com/rpvsilva/dotagents/issues/613)) ([5194a5f](https://github.com/rpvsilva/dotagents/commit/5194a5fabb31708b6b7da10caf3b364cb8c607ed))
+* **ci:** update github actions to v3.4.0 ([#612](https://github.com/rpvsilva/dotagents/issues/612)) ([baa46a3](https://github.com/rpvsilva/dotagents/commit/baa46a32b5e253874b1e09442483e7c57c58f5eb))
+* **remote:** update runner image ([#611](https://github.com/rpvsilva/dotagents/issues/611)) ([99f0c25](https://github.com/rpvsilva/dotagents/commit/99f0c251457dbb3966eef49d196527aec6d04125))
+* **scripts:** update shellcheck to v0.12.0 ([#614](https://github.com/rpvsilva/dotagents/issues/614)) ([1b929c8](https://github.com/rpvsilva/dotagents/commit/1b929c84c02465605e93fc832bef718ff4b411aa))
+
 ## 1.0.0 (2026-11-26)
 
 
