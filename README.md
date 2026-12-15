@@ -68,7 +68,7 @@ flowchart LR
 | Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | ✅ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
+| Evals (`evals/run.py --tool`) | ✅ | 🟡 ¹⁴ | 🟡 ⁷ | ✅ | ✅ |
 | Plugins and mods | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ | ❌ |
 
@@ -83,6 +83,7 @@ flowchart LR
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
 10. Through Codex's `PermissionRequest` hook, which runs only when Codex would ask (proven by a real run on Codex 0.177).
 11. From Codex's session files (proven by a real run on Codex 0.177), whose format Codex calls unstable, so a Codex update may need the extractor changed. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
+14. Runs end to end through the gateway when there is no `CODEX_API_KEY` (a real run on Codex 0.177 with `qwen3-8-27b`: turns, tokens and checks recorded), but no case has passed with that model yet.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 

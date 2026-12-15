@@ -196,7 +196,8 @@ The case hash covers only what changes a run: every file of the case except `che
 CODEX_API_KEY=... python3 -I evals/run.py --tool codex --ref main --model gpt-5.1-codex configure/repo-max-parallel
 ```
 
-- **Auth**: `CODEX_API_KEY` alone, reaching the `codex` process only, as in [Auth](#auth). The home is throwaway, so a saved `codex login` is never read.
+- **Auth**: `CODEX_API_KEY`, reaching the `codex` process only, as in [Auth](#auth). The home is throwaway, so a saved `codex login` is never read.
+- **Gateway**: without `CODEX_API_KEY`, when `remote.base_url` is set, the run goes through that gateway, as a remote Codex run does: the home's `~/.codex/config.toml` gets a provider named `gateway` (that URL, `wire_api = "responses"`, the key from `GATEWAY_API_KEY`, read from `remote.env` when not exported). Codex speaks only the Responses API, so the gateway must serve it (LiteLLM does), whatever `remote.gateway_api` says for the other tools. `python3 -I evals/run.py --tool codex --ref main --model qwen3-8-27b configure/repo-max-parallel`.
 - **`--model` is required.** A case's `model` is a Claude ID, which Codex cannot run, so the command refuses to start without `--model <full model ID>`. It goes to `codex exec -m`, and the results are filed under it.
 - **Home**: the adapter makes `~/.codex` in the run's home, then `install.sh codex <parts>` installs the case's parts into it.
 - **Caps**: Codex has no turn or cost cap flag, so only `secs` stops a run, by `capped`. `turns` counts the run's `turn.completed` events, and a run over its `turns` or `cost_usd` cap is saved as `capped: turns` or `capped: cost` after the fact ([Caps](#caps)). `duration_s` is the wall clock time.
