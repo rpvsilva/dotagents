@@ -165,7 +165,7 @@ case "$backend" in
       -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null | grep . || true)"
     if [ "$(printf '%s\n' "$pools" | grep -c . || true)" -gt 1 ]; then
       old_pool="$(old pool)"
-      printf '%s\n' "$pools" | grep -qxF "$old_pool" || old_pool=""
+      grep -qxF "$old_pool" < <(printf '%s\n' "$pools") || old_pool=""
       # shellcheck disable=SC2046 # the pool names, one word each
       pool="$(ask "Warm pool (the namespace holds several)" "$old_pool" $(printf '%s\n' "$pools"))"
       answers+=("pool $pool")

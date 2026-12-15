@@ -52,7 +52,7 @@ if [ -z "$token" ]; then
 fi
 echo "== harness: $harness (credential $credential)"
 # True when a file under $1 (a file or folder) holds the token; the token goes to grep through a pipe, never argv.
-holds_token() { printf '%s\n' "$token" | grep -rqF -f - "$1"; }
+holds_token() { grep -rqF -f <(printf '%s\n' "$token") "$1"; }
 
 # Runs "$@" with the remote Settings for worktree $W exported, REMOTE_BACKEND=$b and REMOTE_HOURS=1 overriding them.
 with_settings() {

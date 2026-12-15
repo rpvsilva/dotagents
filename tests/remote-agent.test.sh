@@ -570,7 +570,7 @@ grep -qF 'CLAUDE_CODE_OAUTH_TOKEN=[redacted]' "$k/stream.jsonl" || fail "real sa
 grep -q "remote-agent: session: .*/.git/remote-agent/$claim/session.jsonl .*remote-agent resume $claim " "$SANDBOX/err" \
   || fail "real sandbox: how to resume not printed: $(cat "$SANDBOX/err")"
 grep -q "sessionId\|sk-claude-secret" "$k/changes.patch" && fail "real sandbox: the session is in the patch"
-git -C "$W" status --porcelain | grep -q "session" && fail "real sandbox: the session shows in the worktree"
+grep -q "session" < <(git -C "$W" status --porcelain) && fail "real sandbox: the session shows in the worktree"
 # `remote-agent resume <run>` places it under this machine's Claude config in the worktree's project folder (from its
 # Windows path under Git Bash), its cwd that path, after warning that it came from an untrusted sandbox.
 # Runs `remote-agent resume` in $W with the arguments given; stderr to $SANDBOX/err.
@@ -1103,7 +1103,7 @@ if [ -z "$p" ] || [ -z "$c" ] || [ "$p" -ge "$c" ]; then fail "live transcript: 
 [ -n "$(at "remote-agent: first agent event after [0-9]*s\$")" ] || fail "live transcript: no first-event time: $(cat "$SANDBOX/err")"
 [ "$(grep -c "first agent event" "$SANDBOX/err")" = 1 ] || fail "live transcript: first-event time printed more than once"
 logged_all "[$claim]" "$POD/main-stdout" "live transcript"
-git -C "$W" status --porcelain | grep -q "transcript" && fail "live transcript: the transcript shows in the worktree"
+grep -q "transcript" < <(git -C "$W" status --porcelain) && fail "live transcript: the transcript shows in the worktree"
 grep -q "transcript" "$W/.git/remote-agent/$claim/changes.patch" && fail "live transcript: the transcript is in the patch"
 run_data "live run data" "done" 0
 jq -e '.first_event_s | type == "number"' "$(kept)/run.json" >/dev/null 2>&1 || fail "live run data: first_event_s lost at the end"
@@ -1434,7 +1434,7 @@ grep -q "has no result yet" "$SANDBOX/err" || fail "result of a run just begun: 
 rm -f "$SANDBOX/ps-hold"
 wait "$begun" || true
 rm -f "$SANDBOX/bin/ps" "$SANDBOX/ps-held"
-(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) | grep -q "result <name|run>" || fail "--help does not list result"
+grep -q "result <name|run>" < <(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) || fail "--help does not list result"
 grep -q "remote-agent result <name|run>" "$REPO/scripts/remote-agent.sh" || fail "the header comment does not list result"
 
 # `remote-agent prune --older-than <Nd|Nh> [--dry-run] [dir]` removes the records older than the age, by run.json's
@@ -1499,7 +1499,7 @@ for r in $gone $kept agent-oldplace; do
   [ -d "$P/.git/remote-agent/$r" ] || [ -d "$P/.git/worktrees/wt/remote-agent/$r" ] || fail "prune --dry-run: removed $r"
 done
 [ "$(grep -c '^would remove .*/' "$SANDBOX/prune.out")" = 5 ] || fail "prune --dry-run: not one line per run that would go: $(cat "$SANDBOX/prune.out")"
-tail -1 "$SANDBOX/prune.out" | grep -q '^would remove 5 runs$' || fail "prune --dry-run: no count last: $(cat "$SANDBOX/prune.out")"
+grep -q '^would remove 5 runs$' < <(tail -1 "$SANDBOX/prune.out") || fail "prune --dry-run: no count last: $(cat "$SANDBOX/prune.out")"
 prune --older-than 1d || fail "prune: exited non-zero: $(cat "$SANDBOX/prune.err")"
 for r in $gone; do
   [ ! -e "$P/.git/remote-agent/$r" ] || fail "prune: kept old $r"
@@ -1558,7 +1558,7 @@ mkdir -p "$SANDBOX/nogit"
 code=0; prune --older-than 1d "$SANDBOX/nogit" || code=$?
 [ "$code" = 1 ] || fail "prune outside a repo: exited $code, not 1"
 grep -q "not in a git worktree: $SANDBOX/nogit" "$SANDBOX/prune.err" || fail "prune outside a repo: not said: $(cat "$SANDBOX/prune.err")"
-(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) | grep -q "prune --older-than" || fail "--help does not list prune"
+grep -q "prune --older-than" < <(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) || fail "--help does not list prune"
 grep -q "remote-agent prune --older-than" "$REPO/scripts/remote-agent.sh" || fail "the header comment does not list prune"
 
 # --- Harnesses. A fake codex for the pod: it logs its arguments and which credentials it got, starts a session as

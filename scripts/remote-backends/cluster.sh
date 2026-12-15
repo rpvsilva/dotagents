@@ -140,7 +140,7 @@ YAML
     command -v kubectl >/dev/null 2>&1 || { echo "kubectl not found on PATH"; exit 1; }
     # Captured first: under pipefail, grep -q stopping early could fail kubectl with SIGPIPE.
     contexts="$(kubectl config get-contexts -o name 2>/dev/null || true)"
-    if ! printf '%s\n' "$contexts" | grep -qxF "$context"; then
+    if ! grep -qxF "$context" < <(printf '%s\n' "$contexts"); then
       echo "kube context $context not found (kubectl config get-contexts; REMOTE_CONTEXT to pick another)"
       exit 1
     fi
@@ -160,7 +160,7 @@ YAML
     if [ -z "$pool" ]; then
       if ! found="$(find_pool)"; then echo "$found"; missing=1; fi
     elif err="$(kc get sandboxwarmpool "$pool" -o name 2>&1 >/dev/null)"; then :
-    elif printf '%s' "$err" | grep -q 'NotFound\|not found'; then
+    elif grep -q 'NotFound\|not found' < <(printf '%s' "$err"); then
       echo "warm pool $pool not found in namespace $namespace (context $context): set remote.pool (or remote.namespace) to one that exists"
       missing=1
     fi

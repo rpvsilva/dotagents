@@ -18,7 +18,7 @@ case "$tool" in
   cursor) skills_dir=".agents/skills" agents_dir=".cursor/agents" cmds_dir=".cursor/commands" hook_files=".cursor/hooks.json" ;;
   *) echo "run.sh: unknown tool: $tool" >&2; exit 2 ;;
 esac
-bash "$repo/scripts/parts.sh" groups | cut -f1 | grep -vx -e core -e personal | grep -qx "$group" ||
+grep -qx "$group" < <(bash "$repo/scripts/parts.sh" groups | cut -f1 | grep -vx -e core -e personal) ||
   { echo "run.sh: not a public group: $group" >&2; exit 2; }
 
 work="$(mktemp -d)"

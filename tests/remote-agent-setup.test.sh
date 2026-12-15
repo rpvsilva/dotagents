@@ -70,7 +70,7 @@ check_written() {
   [ "$(value CLAUDE_CODE_OAUTH_TOKEN)" = "$2" ] || fail "$1: token not stored"
   grep -q "$2" "$SANDBOX/out" && fail "$1: the token showed in the output"
   grep -q "remote-agent check" "$SANDBOX/out" || fail "$1: does not suggest remote-agent check"
-  find "$CFG" -name '.remote.env.*' | grep -q . && fail "$1: temp file left behind"
+  grep -q . < <(find "$CFG" -name '.remote.env.*') && fail "$1: temp file left behind"
   grep -q "REMOTE_" "$FILE" && fail "$1: a Setting written to remote.env: $(grep REMOTE_ "$FILE")"
   grep -q "$2" "$SETTINGS" 2>/dev/null && fail "$1: the token reached settings.json"
   return 0
@@ -255,7 +255,7 @@ for answers in "" $'docker\n' $'ssh\nme@box\n' $'docker\n\n'; do
   code=0; setup "$answers" || code=$?
   [ "$code" != 0 ] || fail "EOF after $(printf '%q' "$answers"): exited 0"
   [ ! -e "$FILE" ] && [ ! -e "$SETTINGS" ] || fail "EOF after $(printf '%q' "$answers"): a file was written"
-  if find "$SANDBOX/config" -name '.remote.env.*' -o -name '.settings.json.*' | grep -q .; then fail "EOF after $(printf '%q' "$answers"): temp file left behind"; fi
+  if grep -q . < <(find "$SANDBOX/config" -name '.remote.env.*' -o -name '.settings.json.*'); then fail "EOF after $(printf '%q' "$answers"): temp file left behind"; fi
 done
 cp "$SANDBOX/seed" "$FILE"
 echo '{"remote": {"backend": "ssh"}}' >"$SETTINGS"
@@ -274,7 +274,7 @@ tty_setup() {
   for d in "${dirs[@]}"; do [ -x "$d/gum" ] || nogum+="${nogum:+:}$d"; done
   cmd=(env -i HOME="$SANDBOX/tty" PATH="$SANDBOX/brewbin:$nogum" XDG_CONFIG_HOME="$SANDBOX/tty/config" TERM=dumb
     "$REPO/scripts/remote-agent.sh" setup)
-  if script --version 2>/dev/null | grep -q util-linux; then
+  if grep -q util-linux < <(script --version 2>/dev/null); then
     (sleep 2; printf '%s\n' "$1"; sleep 2) | script -qec "$(printf '%q ' "${cmd[@]}")" /dev/null
   else
     (sleep 2; printf '%s\n' "$1"; sleep 2) | script -q /dev/null "${cmd[@]}"
