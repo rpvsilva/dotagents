@@ -69,7 +69,7 @@ expect remote keep true
 s -- unset build-epic max_parallel --repo || fail "unset: exited non-zero: $(err)"
 jq -e '. == {}' "$R/.agents/settings.json" >/dev/null || fail "unset: repo file holds $(cat "$R/.agents/settings.json")"
 expect build-epic max_parallel 7
-find "$(dirname "$MACHINE")" "$R/.agents" -name ".settings.json.*" | grep -q . && fail "set: temp file left behind"
+grep -q . < <(find "$(dirname "$MACHINE")" "$R/.agents" -name ".settings.json.*") && fail "set: temp file left behind"
 
 # --- set refuses bad values, unknown keys and a Level the key does not allow, and leaves the file as it was.
 cp "$MACHINE" "$SANDBOX/before"
@@ -189,7 +189,7 @@ ln -s "$REPO/skills/build-epic" "$SANDBOX/.agents/skills/build-epic"
 echo '{"to-epic": {"labels": ["epic"]}}' >"$MACHINE"
 s -- list || fail "list installed: exited non-zero: $(err)"
 grep -q '^build-epic\.' "$SANDBOX/out" && grep -q '^shared\.max_parallel' "$SANDBOX/out" || fail "list installed: no build-epic or shared keys: $(out)"
-grep -v -e '^build-epic\.' -e '^shared\.' "$SANDBOX/out" | grep -q . && fail "list installed: lists an uninstalled part: $(out)"
+grep -q . < <(grep -v -e '^build-epic\.' -e '^shared\.' "$SANDBOX/out") && fail "list installed: lists an uninstalled part: $(out)"
 s -- list to-epic || fail "list of an uninstalled skill: exited non-zero: $(err)"
 [ ! -s "$SANDBOX/out" ] || fail "list of an uninstalled skill: printed '$(out)'"
 ln -s "$REPO/scripts/remote-agent.sh" "$SANDBOX/.agents/bin/remote-agent"

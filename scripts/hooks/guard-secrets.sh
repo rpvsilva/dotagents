@@ -126,8 +126,8 @@ if [[ "$cmd" =~ ${start}git$s+([^;&|]*$s)?commit($s|$) ]]; then
   while read -r f; do
     if is_secret "$f"; then block "the commit adds $f, which looks like a secret file."; fi
   done < <(git -C "$dir" diff "${base[@]}" --name-only --diff-filter=AR 2>/dev/null)
-  hit="$(git -C "$dir" diff "${base[@]}" -U0 --no-color 2>/dev/null |
-    awk '/^\+\+\+ / {f = substr($0, 7); next} /^\+/ {print f "\t" $0}' | grep -E -m1 -e "$token_re" | cut -f1 || true)"
+  hit="$(grep -E -m1 -e "$token_re" < <(git -C "$dir" diff "${base[@]}" -U0 --no-color 2>/dev/null |
+    awk '/^\+\+\+ / {f = substr($0, 7); next} /^\+/ {print f "\t" $0}') | cut -f1 || true)"
   if [ -n "$hit" ]; then block "the commit adds a line in $hit that looks like a token or private key."; fi
 fi
 exit 0

@@ -311,7 +311,7 @@ coupling_fails="$({
       if (index(ok, " " n " ") == 0) print f "\t" n "\t" p "\t" decl[p] "\t" m
     }
   }' | sort | awk -F'\t' '!seen[$1 FS $2 FS $3 FS $4]++')"
-if [ -n "$coupling_fails" ] && cut -f5 <<<"$coupling_fails" | grep -q '^`'; then
+if [ -n "$coupling_fails" ] && grep -q '^`' < <(cut -f5 <<<"$coupling_fails"); then
   echo "coupling scan: a backtick match; agent_names as built:"
   printf '%s\n' "$agent_names" | sed -n l
 fi

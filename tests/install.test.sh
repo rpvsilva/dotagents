@@ -548,7 +548,7 @@ home="$SANDBOX/foreign"
 assert_hooks "$home"
 [ "$(ls "$SANDBOX/elsewhere")" = mine.sh ] || fail "install.sh linked into a foreign ~/.agents/hooks folder: $(ls "$SANDBOX/elsewhere")"
 grep -q "backed up $home/.agents/hooks" "$SANDBOX/foreign.out" || fail "a foreign ~/.agents/hooks link was not backed up: $(cat "$SANDBOX/foreign.out")"
-find "$home/.dotagents-backup" -type l -name '*hooks' 2>/dev/null | grep -q . || fail "the foreign ~/.agents/hooks link is not in the backup"
+grep -q . < <(find "$home/.dotagents-backup" -type l -name '*hooks' 2>/dev/null) || fail "the foreign ~/.agents/hooks link is not in the backup"
 
 # otherfold, otherfile: install from checkout B relinks every hook a config calls to B's script, and each runs.
 for h in otherfold otherfile; do

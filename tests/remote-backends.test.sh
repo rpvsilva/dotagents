@@ -191,7 +191,7 @@ c="$(container)"
 grep -q "did the thing" "$SANDBOX/out" || fail "ssh: summary not printed"
 grep -q "^ssh -T -o BatchMode=yes me@build-box 'docker' 'run' '-d' '--rm' " "$S/calls" \
   || fail "ssh: docker run not sent to the host as quoted words: $(grep '^ssh' "$S/calls" | head -1)"
-if ! grep -q "^ssh " "$S/calls" || grep "^ssh " "$S/calls" | grep -qv "^ssh -T -o BatchMode=yes me@build-box "; then
+if ! grep -q "^ssh " "$S/calls" || grep -qv "^ssh -T -o BatchMode=yes me@build-box " < <(grep "^ssh " "$S/calls"); then
   fail "ssh: an ssh call without -T, BatchMode or the host: $(grep '^ssh' "$S/calls")"
 fi
 grep -q "^run -d --rm --name $c .*$IMAGE sleep 7200\$" "$S/calls" \
@@ -287,7 +287,7 @@ run 0 "$HELLO_PATCH" REMOTE_BACKEND=ssh REMOTE_SSH_HOST=me@build-box "REMOTE_SSH
   || fail "ssh key: exited non-zero: $(cat "$SANDBOX/out")"
 [ "$(cat "$W/hello.txt" 2>/dev/null)" = hello ] || fail "ssh key: patch not applied: $(cat "$SANDBOX/out")"
 if ! grep -q "^ssh " "$S/calls" \
-  || grep "^ssh " "$S/calls" | grep -qv "^ssh -T -o BatchMode=yes -i $H/keys/box key -o IdentitiesOnly=yes me@build-box "; then
+  || grep -qv "^ssh -T -o BatchMode=yes -i $H/keys/box key -o IdentitiesOnly=yes me@build-box " < <(grep "^ssh " "$S/calls"); then
   fail "ssh key: a call without BatchMode or the key file alone (~ as this machine's home): $(grep '^ssh' "$S/calls" | head -2)"
 fi
 [ ! -e "$S/askpass" ] || fail "ssh key: askpass used with no password set"
@@ -298,7 +298,7 @@ echo "SSH_PASSWORD='pw-s3cret \$x'" >>"$SANDBOX/config/dotagents/remote.env"
 run 0 "$HELLO_PATCH" || fail "ssh password: exited non-zero: $(cat "$SANDBOX/out")"
 [ "$(cat "$W/hello.txt" 2>/dev/null)" = hello ] || fail "ssh password: patch not applied: $(cat "$SANDBOX/out")"
 if ! grep -q "^ssh " "$S/calls" \
-  || grep "^ssh " "$S/calls" | grep -qv "^ssh -T -o BatchMode=no -o NumberOfPasswordPrompts=1 me@build-box "; then
+  || grep -qv "^ssh -T -o BatchMode=no -o NumberOfPasswordPrompts=1 me@build-box " < <(grep "^ssh " "$S/calls"); then
   fail "ssh password: a call not allowing one password try: $(grep '^ssh' "$S/calls" | head -2)"
 fi
 # shellcheck disable=SC2016 # a literal $ in the password
@@ -325,7 +325,7 @@ rm -f "$W/hello.txt" "$S/askpass"
 run 0 "$HELLO_PATCH" REMOTE_BACKEND=ssh REMOTE_SSH_HOST=me@build-box REMOTE_SSH_SUDO=true \
   || fail "ssh sudo: exited non-zero: $(cat "$SANDBOX/out")"
 [ "$(cat "$W/hello.txt" 2>/dev/null)" = hello ] || fail "ssh sudo: patch not applied: $(cat "$SANDBOX/out")"
-if grep "^ssh " "$S/calls" | grep -qv "^ssh -T -o BatchMode=yes me@build-box 'sudo' '-n' 'docker' "; then
+if grep -qv "^ssh -T -o BatchMode=yes me@build-box 'sudo' '-n' 'docker' " < <(grep "^ssh " "$S/calls"); then
   fail "ssh sudo: a docker call not through sudo -n: $(grep '^ssh' "$S/calls" | grep -v "'sudo'" | head -2)"
 fi
 gone "$(container)" || fail "ssh sudo: container not removed"
@@ -420,7 +420,7 @@ s="$CC/projects/$(printf '%s' "$real_w" | sed 's/[^A-Za-z0-9]/-/g')/5e551011-ba7
 [ "$(sed 's/\r$//' "$s" 2>/dev/null | jq -r .cwd | tr -d '\r')" = "$real_w" ] || fail "bare: session not placed at $s with the worktree's cwd: $(find "$CC" -type f 2>/dev/null)"
 if [ -z "$f" ] || [ -e "$f" ]; then fail "bare: run folder $f not removed after release"; fi
 grep -q -- "--warning\|--no-same-owner" "$S/calls" && fail "bare: tar flags beyond plain GNU/BSD ones: $(grep tar "$S/calls")"
-if grep "^ssh " "$S/calls" | grep -qv "^ssh -T -o BatchMode=yes me@trusted-box "; then
+if grep -qv "^ssh -T -o BatchMode=yes me@trusted-box " < <(grep "^ssh " "$S/calls"); then
   fail "bare: an ssh call without -T, BatchMode or the host: $(grep '^ssh' "$S/calls")"
 fi
 grep -q "sk-claude-secret" "$S/calls" "$SANDBOX/out" && fail "bare: the token leaked into ssh arguments or the output"
