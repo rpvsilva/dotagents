@@ -68,7 +68,7 @@ flowchart LR
 | Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | ✅ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Evals (`evals/run.py --tool`) | ✅ | 🟡 ¹⁴ | 🟡 ⁷ | ✅ | ✅ |
+| Evals (`evals/run.py --tool`) | ✅ | ✅ ¹⁴ | 🟡 ⁷ | ✅ | ✅ |
 | Plugins (`adapters/claude/plugins.txt`) | ✅ | ✅ ¹² | ❌ | ❌ | ❌ |
 | Mods | ✅ | — ¹³ | — ¹³ | — ¹³ | — ¹³ |
 | Lean build-epic launcher | ✅ | ❌ | ❌ | ❌ | ❌ |
@@ -86,7 +86,7 @@ flowchart LR
 11. From Codex's session files (proven by a real run on Codex 0.177), whose format Codex calls unstable, so a Codex update may need the extractor changed. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
 12. Codex reads Claude's plugin and marketplace format, so `install.sh codex` installs the same list (proven by a real run on Codex 0.177).
 13. A mod uses Claude Code's own extension API (panes, hooks on its UI); the other tools have none.
-14. Runs end to end through the gateway when there is no `CODEX_API_KEY` (a real run on Codex 0.177 with `qwen3-8-27b`: turns, tokens and checks recorded), but no case has passed with that model yet.
+14. Through `CODEX_API_KEY`, or the gateway without one (proven by a real run on Codex 0.177: `configure/repo-two-agents` passed 2 of 3 runs with `qwen3-coder-next` through the gateway).
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
