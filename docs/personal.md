@@ -45,7 +45,7 @@ Each value gets one of three treatments:
 
 On the maintainer's machine, three things keep everything as it was:
 
-1. Install everything: a full `./install.sh`, with no group named, includes `personal`.
+1. Install everything: `./install.sh`, then `./install.sh personal`. A bare `./install.sh` leaves `personal` out.
 2. Save the cluster once, at the machine Level, since `context` no longer defaults to it (the pool needs nothing while `claude-runner` is the namespace's only warm pool):
 
    ```sh

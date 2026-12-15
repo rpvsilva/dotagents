@@ -29,6 +29,10 @@ snapshot() {
 
 run() { HOME="$1" DOTAGENTS_SKIP_PLUGINS=1 "$REPO/install.sh" "${@:2}"; }
 
+# Every group, personal included: what a full install names, since a bare one leaves personal out.
+every=()
+while IFS=$'\t' read -r g _; do every+=("$g"); done < <("$REPO/scripts/parts.sh" groups)
+
 # Prints every symlink under $1 as `<path relative to $1> -> <target>`, sorted.
 links() {
   local p
@@ -75,10 +79,10 @@ assert_hooks() {
 (
   home="$SANDBOX/claude"
   mkdir -p "$home"
-  run "$home" claude >"$SANDBOX/claude.out"
+  run "$home" claude "${every[@]}" >"$SANDBOX/claude.out"
   [ ! -e "$home/.codex" ] || touch "$SANDBOX/claude-touched-codex"
-  run "$home" codex >"$SANDBOX/codex.out"
-  run "$home" cursor >"$SANDBOX/cursor.out"
+  run "$home" codex "${every[@]}" >"$SANDBOX/codex.out"
+  run "$home" cursor "${every[@]}" >"$SANDBOX/cursor.out"
   run "$home" pi >"$SANDBOX/pi-skip.out"
   # pi: a home with Pi and pi-subagents, whose config keeps a key of its own; installed twice. nopkg: Pi without
   # pi-subagents.
@@ -96,9 +100,9 @@ assert_hooks() {
   # pifull: every part for Pi alone, twice; pisel: only pr-loop.
   home="$SANDBOX/pifull"
   mkdir -p "$home/.pi/agent"
-  run "$home" pi >"$SANDBOX/pifull.out"
+  run "$home" pi "${every[@]}" >"$SANDBOX/pifull.out"
   snapshot "$home" >"$SANDBOX/pifull.links"
-  run "$home" pi >"$SANDBOX/pifull2.out"
+  run "$home" pi "${every[@]}" >"$SANDBOX/pifull2.out"
   home="$SANDBOX/pisel"
   mkdir -p "$home/.pi/agent"
   run "$home" pi pr-loop >"$SANDBOX/pisel.out"
@@ -109,10 +113,10 @@ assert_hooks() {
   mkdir -p "$home/.config/opencode"
   echo '{"model": "a/b", "permissions": [{"action": "webfetch", "resource": "*", "effect": "deny"}],
     "mcp": {"servers": {"mine": {"type": "local", "command": ["x"]}}}}' >"$home/.config/opencode/opencode.json"
-  run "$home" opencode >"$SANDBOX/ocfull.out"
+  run "$home" opencode "${every[@]}" >"$SANDBOX/ocfull.out"
   snapshot "$home" >"$SANDBOX/ocfull.links"
   cp "$home/.config/opencode/opencode.json" "$SANDBOX/ocfull.json"
-  run "$home" opencode >"$SANDBOX/ocfull2.out"
+  run "$home" opencode "${every[@]}" >"$SANDBOX/ocfull2.out"
   home="$SANDBOX/ocsel"
   mkdir -p "$home/.config/opencode"
   run "$home" opencode pr-loop >"$SANDBOX/ocsel.out"
@@ -141,7 +145,7 @@ single=$!
 (
   home="$SANDBOX/oldfull"
   mkdir -p "$home/.claude" "$home/.codex" "$home/.cursor"
-  run "$home" all >/dev/null
+  run "$home" all "${every[@]}" >/dev/null
   rm -rf "$home/.agents/hooks"
   ln -s "$REPO/scripts/hooks" "$home/.agents/hooks"
   run "$home" all small-tools >"$SANDBOX/oldfull.out"
@@ -154,7 +158,7 @@ single=$!
   cp -R "$REPO" "$SANDBOX/sp pr/repo"
   home="$SANDBOX/space home"
   mkdir -p "$home/.claude" "$home/.codex" "$home/.cursor"
-  HOME="$home" DOTAGENTS_SKIP_PLUGINS=1 "$SANDBOX/sp pr/repo/install.sh" all >"$SANDBOX/space.out"
+  HOME="$home" DOTAGENTS_SKIP_PLUGINS=1 "$SANDBOX/sp pr/repo/install.sh" all "${every[@]}" >"$SANDBOX/space.out"
   portable "$home" "$SANDBOX/sp pr/repo" >"$SANDBOX/space.links"
   # Two checkouts: A (this repo) installed everything, then B (the copy) installs small-tools, which names no
   # safety hook. otherfold: A's ~/.agents/hooks is the old folder link into A. otherfile: per-file links into A, and
@@ -162,7 +166,7 @@ single=$!
   for h in otherfold otherfile; do
     home="$SANDBOX/$h"
     mkdir -p "$home/.claude" "$home/.codex" "$home/.cursor"
-    run "$home" all >/dev/null
+    run "$home" all "${every[@]}" >/dev/null
     if [ "$h" = otherfold ]; then
       rm -rf "$home/.agents/hooks"
       ln -s "$REPO/scripts/hooks" "$home/.agents/hooks"
@@ -218,7 +222,7 @@ home="$SANDBOX/all"
 mkdir -p "$home/.claude" "$home/.codex" "$home/.cursor"
 echo "old instructions" >"$home/.claude/CLAUDE.md"
 echo '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "orca"}]}]}}' >"$home/.cursor/hooks.json"
-run "$home" all >/dev/null
+run "$home" all "${every[@]}" >/dev/null
 
 for s in "${skills[@]}"; do
   assert_link "$home/.agents/skills/$s" "$REPO/skills/$s"
@@ -279,6 +283,23 @@ if grep -q "backed up" <<<"$out"; then fail "second run backed something up"; fi
 for t in shared claude codex cursor; do grep -qx "$t" <<<"$out" || fail "install.sh with no target did not install $t"; done
 grep -q "^pi: ~/.pi/agent not found, skipping" <<<"$out" || fail "install.sh with no target did not try pi"
 grep -q "^opencode: ~/.config/opencode not found, skipping" <<<"$out" || fail "install.sh with no target did not try opencode"
+
+# bare: no tool or group named, into a fresh home, installs every group but personal: the maintainer's instructions,
+# guardrails, plugins and add-plugin skill stay out, every other skill is in.
+home="$SANDBOX/bare"
+mkdir -p "$home/.claude" "$home/.codex" "$home/.cursor"
+run "$home" >/dev/null
+for p in $("$REPO/scripts/parts.sh" list | awk -F'\t' '$3 == "personal" && $2 == "skill" {print $1}'); do
+  [ ! -e "$home/.agents/skills/$p" ] || fail "a bare install linked the personal skill $p"
+done
+for p in $("$REPO/scripts/parts.sh" list | awk -F'\t' '$3 != "personal" && $2 == "skill" {print $1}'); do
+  assert_link "$home/.agents/skills/$p" "$REPO/skills/$p"
+done
+for f in .claude/CLAUDE.md .codex/AGENTS.md .codex/rules .cursor/hooks/agent-identity.sh; do
+  [ ! -e "$home/$f" ] || fail "a bare install made ~/$f"
+done
+jq -e '.permissions == null' "$home/.claude/settings.json" >/dev/null || fail "a bare install merged the personal deny rules"
+home="$SANDBOX/all"
 
 # Hook and settings snippets are merged into each tool's config, next to what is already there, and the second run
 # doubles none of them.

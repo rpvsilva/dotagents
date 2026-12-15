@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Symlink this repo into each AI tool's config folders.
-# Usage: ./install.sh [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...]   (default: all tools, every part)
+# Usage: ./install.sh [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...]   (default: all tools, every group but personal)
 #        ./install.sh --version   (this checkout's release, from VERSION; see docs/releases.md)
 # Words come in any order: a tool word picks the tools, every other word a group or part (scripts/parts.sh list,
 # groups.json). A selection installs those parts, core and every part they require, and nothing else; installs add up.
@@ -63,8 +63,15 @@ link() {
 # A failed merge or plugin install is reported at the end, so it does not stop the other tools.
 failed=0
 
+# With no group or part named, every group but personal: the maintainer's own instructions, guardrails and plugins are
+# one person's choices, installed only when `personal` is named.
+if [ ${#words[@]} -eq 0 ]; then
+  while IFS=$'\t' read -r g _; do
+    [ "$g" = personal ] || words+=("$g")
+  done < <(PARTS_REPO="$REPO" "$REPO/scripts/parts.sh" groups)
+fi
+
 # The parts to install, one per line: the selection, core and their required needs (scripts/parts.sh closure).
-# With no selection, every part.
 selected=""
 if [ ${#words[@]} -gt 0 ]; then
   selected="$(PARTS_REPO="$REPO" "$REPO/scripts/parts.sh" closure "${words[@]}")" || usage

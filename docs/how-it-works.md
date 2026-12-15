@@ -36,7 +36,7 @@ A selection brings along what it needs:
 
 Installs add up. A later `install.sh epics` keeps what an earlier `install.sh remote` linked.
 
-> 💡 A bare `./install.sh` also installs `personal`: the maintainer's own instructions, guardrails and plugins, kept as an example. The quick start in the main README names only the public groups, so it leaves `personal` out.
+> 💡 A bare `./install.sh` installs every group but `personal`: the maintainer's own instructions, guardrails and plugins, kept as an example. They are one person's choices, so they come only when you name the group: `./install.sh personal`.
 
 ## 🏠 Home base: `~/.agents/`
 
