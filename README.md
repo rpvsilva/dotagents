@@ -66,7 +66,7 @@ flowchart LR
 | `guard-secrets` hook | ✅ | ✅ ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | ✅ ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
 | Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | ❌ | ✅ | ✅ |
-| Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | ✅ |
+| Starting remote runs from the tool | ✅ | ✅ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
 | Plugins and mods | ✅ | ❌ | ❌ | ❌ | ❌ |
@@ -77,7 +77,7 @@ flowchart LR
 3. Shell commands, and file edits through `apply_patch` (proven by a real run on Codex 0.177). Codex has no file-read tool of its own: it reads through the shell.
 4. Shell commands, file reads, and edits and writes through a `preToolUse` hook; the edit check is not yet proven by a real run.
 5. Not needed: Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask.
-6. `remote-agent` runs from any shell, but starting it from these tools is untested.
+6. `remote-agent` runs from any shell, but starting it from Cursor is untested.
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
 8. Cursor (now Grok Build) reads `~/.agents/skills` itself, which `install.sh` fills.
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
