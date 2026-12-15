@@ -221,6 +221,12 @@ install_codex() {
   link_each "$HOME/.codex/agents" "$REPO"/adapters/codex/agents/*.toml
   merge --each "$REPO/adapters/codex/hooks" "$HOME/.codex/hooks.json"
   if has mcp; then mcp codex; fi
+  # Claude's plugins, with global: Codex reads their format (scripts/codex-plugins.sh).
+  if has global; then
+    if [ -n "${DOTAGENTS_SKIP_PLUGINS:-}" ]; then echo "  codex plugins: skipped (DOTAGENTS_SKIP_PLUGINS)"
+    elif ! command -v codex >/dev/null; then echo "  codex plugins: codex not on PATH, skipped"
+    else "$REPO/scripts/codex-plugins.sh" "$REPO/adapters/claude/plugins.txt" || failed=1; fi
+  fi
   local h
   for h in "$REPO"/adapters/codex/hooks/*.json; do
     h="${h##*/}"

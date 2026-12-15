@@ -68,7 +68,8 @@ About `~/.agents/hooks/`: it's a real folder holding one link per file. `lib.sh`
 | Hooks | merge: `~/.claude/settings.json` | merge: `~/.codex/hooks.json` | merge: `~/.cursor/hooks.json` | link: an extension per hook in `~/.pi/agent/extensions/` | link: a plugin per hook in `~/.config/opencode/plugins/` |
 | Guardrails | merge: `~/.claude/settings.json` | link: `~/.codex/rules/` | link: `~/.cursor/hooks/agent-identity.sh`, merge: `~/.cursor/hooks.json` | link: `~/.pi/agent/extensions/agent-identity.ts` | merge: `permissions` in `~/.config/opencode/opencode.json` |
 | MCP servers | `claude mcp add-json` | marked block in `~/.codex/config.toml` | merge: `~/.cursor/mcp.json` | merge: `~/.pi/agent/mcp.json` | merge: `mcp.servers` in `~/.config/opencode/opencode.json` |
-| Plugins and mods | `claude plugin install`; mods linked into `~/.claude/skills/` | none | none | none | none |
+| Plugins | `claude plugin install` | `codex plugin add` (Codex reads Claude's format) | none | none | none |
+| Mods | linked into `~/.claude/skills/` | none | none | none | none |
 
 Adapter details: [Claude Code](../adapters/claude/README.md), [Codex](../adapters/codex/README.md), [Cursor](../adapters/cursor/README.md), [Pi](../adapters/pi/README.md), [OpenCode](../adapters/opencode/README.md).
 
@@ -77,7 +78,7 @@ Things that might surprise you:
 - OpenCode's MCP servers and guardrail rules go into `~/.config/opencode/opencode.json`, beside any `opencode.jsonc` of yours: OpenCode reads both.
 - Pi's subagents, and its remote runs (`remote-runner`, which starts each one in the background), need [pi-subagents](https://github.com/nicobailon/pi-subagents). When it is missing, `install.sh pi` runs `pi install npm:pi-subagents@0.90.0`; with `DOTAGENTS_SKIP_PLUGINS`, or no `pi` on `PATH`, it prints that command instead. `uninstall.sh` leaves it installed.
 - Codex ignores new or changed hooks until you trust them with `/hooks` in Codex.
-- Claude plugins and MCP servers are skipped when `claude` isn't on `PATH`, or when `DOTAGENTS_SKIP_PLUGINS` is set.
+- Claude plugins and MCP servers are skipped when `claude` isn't on `PATH`, Codex's plugins when `codex` isn't, and both when `DOTAGENTS_SKIP_PLUGINS` is set.
 - With the `remote` part, `install.sh` installs [gum](https://github.com/charmbracelet/gum) when it is missing, for `remote-agent setup`'s menus: with `brew`, else on Linux and macOS a pinned, checksummed release into `~/.agents/bin`. On Windows it prints the `winget` command. `DOTAGENTS_SKIP_PLUGINS` skips it.
 - MCP credentials come from `~/.config/dotagents/mcp.env` (`KEY=value` lines). A server whose variable is unset is skipped, and `install.sh` names it.
 
@@ -99,7 +100,7 @@ Words work as they do for `install.sh`, except the tool words are `all`, `claude
 It touches only what `install.sh` put there:
 - **Links:** removes every link into this repo (or, for Claude skills, into `~/.agents/skills/`), stale ones included. Your own links and files stay. A file `install.sh` moved aside is copied back from `~/.dotagents-backup/`.
 - **Merged files:** removes the snippets' entries and any hook calling `~/.agents/hooks/`, and keeps the rest. Each file is copied to `~/.dotagents-backup/<timestamp>-uninstall/` before it's edited.
-- **MCP servers and Claude plugins** listed in this repo are removed. Their marketplaces stay.
+- **MCP servers and plugins** listed in this repo are removed, from Claude Code and Codex. Their marketplaces stay.
 - **One tool alone** keeps the shared `~/.agents/` links for the others.
 - `~/.dotagents-backup/` is never deleted.
 

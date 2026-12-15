@@ -272,6 +272,17 @@ uninstall_codex() {
   fi
   unlink_parts "$HOME/.codex/agents" .toml agent
   unmerge_hooks "$REPO/adapters/codex/hooks" "$HOME/.codex/hooks.json"
+  # The plugins install.sh added from Claude's list (their marketplaces stay, as for Claude).
+  if gone global && [ -z "${DOTAGENTS_SKIP_PLUGINS:-}" ] && command -v codex >/dev/null; then
+    local id rest
+    while read -r id rest; do
+      case "$id" in '' | '#'*) continue ;; esac
+      codex plugin list --json | jq -e --arg id "$id" 'any(.installed[]; .pluginId == $id)' >/dev/null || continue
+      would "uninstall codex plugin $id" && continue
+      if codex plugin remove "$id" >/dev/null; then echo "  codex plugin $id: uninstalled"
+      else echo "  codex plugin $id: uninstall failed"; failed=1; fi
+    done < <(tr -d '\r' <"$REPO/adapters/claude/plugins.txt")
+  fi
   gone mcp || return 0
   # The marked MCP block scripts/mcp-servers.sh appends, and the blank lines before it.
   local file="$HOME/.codex/config.toml"
