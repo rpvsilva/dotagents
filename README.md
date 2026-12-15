@@ -64,7 +64,7 @@ flowchart LR
 | Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `guard-secrets` hook | ✅ | ✅ ³ | 🟡 ⁴ | ✅ | ✅ |
-| `allow-task-cleanup` hook | ✅ | 🟡 ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
+| `allow-task-cleanup` hook | ✅ | ✅ ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
 | Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -81,7 +81,7 @@ flowchart LR
 7. Not yet proven by a real run; Cursor also reports no tokens, so its cost is always `unknown`.
 8. Cursor (now Grok Build) reads `~/.agents/skills` itself, which `install.sh` fills.
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
-10. Through Codex's `PermissionRequest` hook; not yet proven by a real run.
+10. Through Codex's `PermissionRequest` hook, which runs only when Codex would ask (proven by a real run on Codex 0.177).
 11. From Codex's session files (proven by a real run on Codex 0.177), whose format Codex calls unstable, so a Codex update may need the extractor changed. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
