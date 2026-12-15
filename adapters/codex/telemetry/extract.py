@@ -11,7 +11,9 @@ the Claude log's shapes, then measured by the Claude extractor's own code:
 - a tool call is a `response_item` `function_call`, `custom_tool_call` or `local_shell_call`, with Claude's names:
   exec_command, shell and local_shell_call Bash, apply_patch Edit (on the first file its patch names), spawn_agent
   Agent; a shell command naming `.../skills/<name>/SKILL.md` is the model starting that skill (Claude's Skill tool);
-  its `*_output` is the result, never an error (Codex's output carries no error flag);
+  a code-mode script (the custom tool `exec`, Codex 0.177 and later) is one call per `tools.<name>(...)` it makes,
+  its input read from the script's string arguments; an `*_output` is the result, an error only when it starts
+  `Script failed` or `Script error` (Codex's outputs carry no error flag);
 - one model response is one turn: the tool calls since the previous response, closed by its `token_usage_record`
   (input_tokens less cached_input_tokens as input, cached_input_tokens as cacheRead, cache_write_input_tokens as
   cacheWrite5m, output_tokens, which holds the reasoning tokens, as output), under the record's model, else the last
@@ -40,6 +42,9 @@ SHELLS = {"exec_command", "shell", "container.exec", "local_shell"}
 SKILL_FILE = re.compile(r"(?:^|[\s/'\"])(?:[^\s'\"]*/)?skills/([^/\s'\"]+)/SKILL\.md(?:$|[\s'\"])")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+?)\r?$", re.M)
 INJECTED = ("<", "# AGENTS.md")
+SCRIPT_CALL = re.compile(r"\btools\.([A-Za-z_][A-Za-z0-9_]*)\(\s*")
+SCRIPT_KEY = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*")
+FAILED = ("Script failed", "Script error")
 
 
 def payload(line):
@@ -64,19 +69,79 @@ def command_text(command):
     return command if isinstance(command, str) else ""
 
 
-def tool_use(item):
-    """A Codex tool call as a Claude tool_use block; None for an item that is no tool call."""
-    kind = item.get("type")
+def js_string(source, at):
+    """The JavaScript string literal starting at source[at] (a quote), decoded; None when there is none."""
+    quote = source[at] if at < len(source) else ""
+    if quote not in "\"'`":
+        return None
+    out, i = [], at + 1
+    while i < len(source):
+        c = source[i]
+        if c == quote:
+            return "".join(out)
+        if c == "\\" and i + 1 < len(source):
+            nxt = source[i + 1]
+            out.append({"n": "\n", "t": "\t", "r": "\r"}.get(nxt, nxt))
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return None
+
+
+def script_calls(source):
+    """(tool name, input dict) for each `tools.<name>(...)` call in a Codex code-mode script (the custom tool `exec`,
+    Codex 0.177 and later, which calls the real tools from JavaScript): a string first argument is the input (an
+    apply_patch patch), an object's string fields are."""
+    calls = []
+    for found in SCRIPT_CALL.finditer(source):
+        name, at = found.group(1), found.end()
+        text = js_string(source, at)
+        if text is not None:
+            calls.append((name, {"input": text}))
+            continue
+        given = {}
+        if source[at:at + 1] == "{":
+            depth, end = 0, at
+            for end in range(at, len(source)):
+                depth += {"{": 1, "}": -1}.get(source[end], 0)
+                if depth == 0:
+                    break
+            for key in SCRIPT_KEY.finditer(source, at, end):
+                value = js_string(source, key.end())
+                if value is not None:
+                    given.setdefault(key.group(1), value)
+        calls.append((name, given))
+    return calls
+
+
+def tool_uses(item):
+    """A Codex tool call as Claude tool_use blocks (a code-mode script: one per tool it calls); [] for an item that
+    is no tool call."""
     call_id = item.get("call_id") or item.get("id")
+    if item.get("type") == "custom_tool_call" and item.get("name") == "exec" and isinstance(item.get("input"), str):
+        calls = script_calls(item["input"]) or [("exec", {})]
+        return [tool_use(name, given, call_id if len(calls) == 1 else f"{call_id}:{n}")
+                for n, (name, given) in enumerate(calls)]
+    block = tool_use_of(item, call_id)
+    return [block] if block else []
+
+
+def tool_use_of(item, call_id):
+    """A plain Codex tool call item as one Claude tool_use block; None for an item that is no tool call."""
+    kind = item.get("type")
     if kind == "local_shell_call":
         action = item.get("action") if isinstance(item.get("action"), dict) else {}
-        name, given = "local_shell", {"command": action.get("command")}
-    elif kind == "function_call":
-        name, given = item.get("name"), arguments(item)
-    elif kind == "custom_tool_call":
-        name, given = item.get("name"), {"input": item.get("input")}
-    else:
-        return None
+        return tool_use("local_shell", {"command": action.get("command")}, call_id)
+    if kind == "function_call":
+        return tool_use(item.get("name"), arguments(item), call_id)
+    if kind == "custom_tool_call":
+        return tool_use(item.get("name"), {"input": item.get("input")}, call_id)
+    return None
+
+
+def tool_use(name, given, call_id):
+    """Codex tool $name, called with $given, as a Claude tool_use block."""
     if name in SHELLS:
         text = command_text(given.get("cmd", given.get("command")))
         skill = SKILL_FILE.search(text)
@@ -106,6 +171,13 @@ def usage_of(tokens):
             "cache_creation": {"ephemeral_5m_input_tokens": count("cache_write_input_tokens")}}
 
 
+def output_text(output):
+    """A tool output's text: the string, or its text parts joined."""
+    if isinstance(output, list):
+        return "\n".join(p.get("text", "") for p in output if isinstance(p, dict) and isinstance(p.get("text"), str))
+    return output if isinstance(output, str) else ""
+
+
 def human_text(item):
     """The text of a paginated UserMessage item."""
     return "\n".join(c.get("text", "") for c in item.get("content") or []
@@ -123,6 +195,7 @@ def convert(lines):
     out = []
     model = "unknown"
     response = 0
+    inner = {}  # a call id: the tool_use ids its blocks got (a code-mode script's, one per tool it calls)
     last_usage = None
 
     def close(stamp, tokens, at_model):
@@ -158,16 +231,19 @@ def convert(lines):
                 if text and not text.lstrip().startswith(INJECTED):
                     out.append({"type": "user", "timestamp": stamp, "message": {"content": text}})
             elif item.get("type") in ("function_call_output", "custom_tool_call_output") and item.get("call_id"):
+                failed = output_text(item.get("output")).startswith(FAILED)
                 out.append({"type": "user", "timestamp": stamp, "message": {"content": [
-                    {"type": "tool_result", "tool_use_id": item["call_id"], "is_error": False}]}})
+                    {"type": "tool_result", "tool_use_id": i, "is_error": failed}
+                    for i in inner.get(item["call_id"], [item["call_id"]])]}})
             else:
-                block = tool_use(item)
-                if block and block["id"]:
+                blocks = [b for b in tool_uses(item) if b["id"]]
+                if blocks:
+                    inner[item.get("call_id") or item.get("id")] = [b["id"] for b in blocks]
                     out.append({"type": "assistant", "timestamp": stamp, "requestId": f"codex-{response}",
-                                "message": {"model": model, "content": [block], "usage": {}}})
+                                "message": {"model": model, "content": blocks, "usage": {}}})
                     if item.get("type") == "local_shell_call" and item.get("status") == "completed":
                         out.append({"type": "user", "timestamp": stamp, "message": {"content": [
-                            {"type": "tool_result", "tool_use_id": block["id"], "is_error": False}]}})
+                            {"type": "tool_result", "tool_use_id": b["id"], "is_error": False} for b in blocks]}})
     # A response cut off at the end keeps its calls, as a turn with no tokens.
     return out
 
