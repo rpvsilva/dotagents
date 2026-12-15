@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionEnd": [
+      { "command": "\"$HOME/.agents/hooks/telemetry-save.sh\" cursor" }
+    ]
+  }
+}

@@ -32,7 +32,7 @@ launcher.test.sh adapters/claude/build-epic/*
 run.test.sh tests/run.sh scripts/shellcheck-version scripts/shellcheck-image evals/pick.py evals/compare.py
 parts.test.sh scripts/parts.sh groups.json *needs.json
 settings.test.sh scripts/settings.sh *settings.json
-telemetry-save.test.sh scripts/hooks/telemetry-save.sh adapters/claude/hooks/telemetry-save.json adapters/claude/telemetry/* adapters/opencode/telemetry/* adapters/codex/telemetry/* adapters/codex/hooks/telemetry-save.json skills/telemetry/settings.json scripts/settings.sh
+telemetry-save.test.sh scripts/hooks/telemetry-save.sh adapters/claude/hooks/telemetry-save.json adapters/claude/telemetry/* adapters/opencode/telemetry/* adapters/codex/telemetry/* adapters/codex/hooks/telemetry-save.json adapters/cursor/telemetry/* adapters/cursor/hooks/telemetry-save.json skills/telemetry/settings.json scripts/settings.sh
 protect-main.test.sh scripts/protect-main.sh
 pi-remote-runner.test.sh adapters/pi/remote-subagents/*
 pi-extensions.test.sh adapters/pi/hooks/* adapters/pi/global/* scripts/hooks/*

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Saves a Claude Code, Codex, Pi or OpenCode session's whole run as ~/.agents/telemetry/<session id>.json when the
-# session ends (Claude's and Codex's SessionEnd hook; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts;
+# Saves a Claude Code, Codex, Cursor, Pi or OpenCode session's whole run as ~/.agents/telemetry/<session id>.json when the
+# session ends (Claude's and Codex's SessionEnd hook, Cursor's sessionEnd; Pi's session_shutdown, through adapters/pi/hooks/telemetry-save.ts;
 # each end of an OpenCode run, through adapters/opencode/hooks/telemetry-save.ts), unless the telemetry Setting
 # auto_save is false. A session that ends again overwrites its file.
 # Input: the hook's JSON on stdin, with .transcript_path (the session's .jsonl; for OpenCode, its database), .session_id
 # and .cwd, and .tool (else the first argument, as Codex's hook passes `codex`, its payload having no .tool): "pi"
 # picks adapters/pi/telemetry/extract.py, "codex" adapters/codex/telemetry/extract.py (on the session's rollout file),
 # "opencode" adapters/opencode/telemetry/extract.py (given the database as --db and the session as --session),
+# "cursor" adapters/cursor/telemetry/extract.py (Cursor's payload has no .cwd: its .workspace_roots[0] stands in, and
+# its .model, .duration_ms and .cursor_version go to the extractor, Cursor's transcript holding none of them),
 # anything else (Claude Code sends none) the Claude extractor.
 # The file is named after .session_id when it is a safe name (only A-Z a-z 0-9 . _ -, no ".."), else after the
 # transcript's name: a native Windows path (C:\...\<id>.jsonl) may not split on "/". Neither safe, or an OpenCode
@@ -21,7 +23,7 @@
 input="$(cat)"
 transcript="$(jq -r '.transcript_path // empty' <<<"$input" 2>/dev/null)" || exit 0
 session_id="$(jq -r '.session_id | strings' <<<"$input" 2>/dev/null)" || exit 0
-cwd="$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)" || exit 0
+cwd="$(jq -r '.cwd // .workspace_roots[0]? // empty | strings' <<<"$input" 2>/dev/null)" || exit 0
 tool="$(jq -r '.tool | strings' <<<"$input" 2>/dev/null)" || exit 0
 tool="${tool:-${1:-}}"
 [ -f "$transcript" ] || exit 0
@@ -40,7 +42,7 @@ if [ -L "$self" ]; then
   case "$link" in /*) self="$link" ;; *) self="$(dirname "$self")/$link" ;; esac
 fi
 here="$(CDPATH='' cd "$(dirname "$self")" 2>/dev/null && pwd -P)" || exit 0
-case "$tool" in pi | codex | opencode) ;; *) tool=claude ;; esac
+case "$tool" in pi | codex | cursor | opencode) ;; *) tool=claude ;; esac
 extract="${TELEMETRY_EXTRACT:-$here/../../adapters/$tool/telemetry/extract.py}"
 [ -f "$extract" ] || exit 0
 
@@ -56,6 +58,14 @@ else
   safe "$id" || id="$(basename "$transcript" .jsonl)"
   safe "$id" || exit 0
   set -- --session "$transcript"
+fi
+if [ "$tool" = cursor ]; then
+  model="$(jq -r '.model | strings' <<<"$input" 2>/dev/null)" || exit 0
+  duration="$(jq -r '.duration_ms | numbers | floor' <<<"$input" 2>/dev/null)" || exit 0
+  version="$(jq -r '.cursor_version | strings' <<<"$input" 2>/dev/null)" || exit 0
+  [ -z "$model" ] || set -- "$@" --model "$model"
+  [ -z "$duration" ] || set -- "$@" --duration-ms "$duration"
+  [ -z "$version" ] || set -- "$@" --cursor-version "$version"
 fi
 # shellcheck disable=SC2016 # the script is run by the inner bash, with its values as arguments
 nohup bash -c '
