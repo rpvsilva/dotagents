@@ -63,9 +63,9 @@ flowchart LR
 | MCP servers | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
+| `guard-secrets` hook | ✅ | ✅ ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | 🟡 ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
-| Telemetry (`telemetry-save` and reports) | ✅ | 🟡 ¹¹ | ❌ | ✅ | ✅ |
+| Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
@@ -74,7 +74,7 @@ flowchart LR
 
 1. Through [pi-subagents](https://github.com/nicobailon/pi-subagents), which `install.sh pi` installs.
 2. A `beforeShellExecution` hook, since Cursor's deny list matches only a command's first word.
-3. Shell commands, and file edits through `apply_patch`; the edit check is not yet proven by a real run. Codex has no file-read tool of its own: it reads through the shell.
+3. Shell commands, and file edits through `apply_patch` (proven by a real run on Codex 0.177). Codex has no file-read tool of its own: it reads through the shell.
 4. Shell commands, file reads, and edits and writes through a `preToolUse` hook; the edit check is not yet proven by a real run.
 5. Not needed: Cursor's guard hooks already approve what they pass, and Pi and OpenCode's default agents never ask.
 6. `remote-agent` runs from any shell, but starting it from these tools is untested.
@@ -82,7 +82,7 @@ flowchart LR
 8. Cursor (now Grok Build) reads `~/.agents/skills` itself, which `install.sh` fills.
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
 10. Through Codex's `PermissionRequest` hook; not yet proven by a real run.
-11. From Codex's session files, whose format Codex calls unstable; not yet proven by a real run. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
+11. From Codex's session files (proven by a real run on Codex 0.177), whose format Codex calls unstable, so a Codex update may need the extractor changed. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 

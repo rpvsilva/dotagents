@@ -166,6 +166,25 @@ class ExtractTest(unittest.TestCase):
             "input": 500, "output": 30, "cacheRead": 600, "cacheWrite5m": 0, "cacheWrite1h": 0}})
         self.assertEqual(run["steps"][0]["label"], "ls -la")
 
+    def test_a_code_mode_script_is_one_call_per_tool_it_calls(self):
+        # Codex 0.177's `exec` tool runs JavaScript that calls the real tools; this one's output says it failed.
+        script = ('const a = await tools.exec_command({cmd: "git status", yield_time_ms: 1000});\n'
+                  'const r = await tools.apply_patch("*** Begin Patch\\n*** Add File: notes/a.md\\n+x\\n*** End Patch");\n'
+                  "text(r);\n")
+        run = self.extract(self.write(f"rollout-x-{THREAD}.jsonl", [
+            meta(THREAD),
+            line(1, "turn_context", {"cwd": "/w", "model": "gpt-6-luna"}),
+            typed(1, "go"),
+            item(2, type="custom_tool_call", call_id="x1", name="exec", input=script),
+            item(4, type="custom_tool_call_output", call_id="x1", output=[
+                {"type": "input_text", "text": "Script failed\nWall time 0.1 seconds"},
+                {"type": "input_text", "text": "Script error:\nCommand blocked by PreToolUse hook"}]),
+            record(4, tokens(100, 0, 10), model="gpt-6-luna"),
+        ]))
+        self.assertEqual(run["spans"][0]["tools"], {"Bash": 1, "Edit": 1})
+        self.assertEqual([(s["tool"], s["label"], s["seconds"], s["failed"]) for s in run["steps"]],
+                         [("Bash", "git status", 2.0, True), ("Edit", "notes/a.md", 2.0, True)])
+
     def test_damaged_lines_are_skipped_and_an_empty_session_has_nothing(self):
         session = self.sessions / f"rollout-x-{THREAD}.jsonl"
         session.write_text(json.dumps(meta(THREAD)) + "\n{half a line\n")
