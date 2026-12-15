@@ -22,10 +22,11 @@ mkdir -p "$H" "$CFG"
 stub_docker "$SANDBOX/bin" "$S"
 stub_ssh "$SANDBOX/bin" "$S"
 
-# The client's PATH without any real claude or kubectl; $CB holds a fake claude for the "sandbox" (the stub docker
+# The client's PATH without any real claude, kubectl or other harness CLI (codex, opencode, pi: a machine with one
+# installed must not pass for a sandbox that has it); $CB holds a fake claude for the "sandbox" (the stub docker
 # runs container commands here).
 #
-# A folder that holds claude or kubectl (/usr/bin on GitHub's Linux runners, Chocolatey's bin on Windows) cannot be
+# A folder that holds one of them (/usr/bin on GitHub's Linux runners, Chocolatey's bin on Windows) cannot be
 # dropped whole: it also holds bash, env, jq and the rest. It is left out of the PATH and replaced by $SANDBOX/shim,
 # a wrapper for each of its other commands.
 CB="$SANDBOX/claudebin"
@@ -34,10 +35,12 @@ mkdir -p "$CB" "$SHIM"
 base_path=""
 IFS=: read -ra dirs <<<"$PATH"
 for d in "${dirs[@]}"; do
-  if [ -x "$d/claude" ] || [ -x "$d/kubectl" ] || [ -x "$d/claude.exe" ] || [ -x "$d/kubectl.exe" ]; then
+  hit=""
+  for b in claude kubectl codex opencode pi; do [ -x "$d/$b" ] || [ -x "$d/$b.exe" ] && hit=1; done
+  if [ -n "$hit" ]; then
     for f in "$d"/*; do
       b="${f##*/}"
-      case "$b" in claude | claude.* | kubectl | kubectl.*) continue ;; esac
+      case "$b" in claude | claude.* | kubectl | kubectl.* | codex | codex.* | opencode | opencode.* | pi | pi.*) continue ;; esac
       if [ -f "$f" ] && [ -x "$f" ] && [ ! -e "$SHIM/$b" ]; then
         printf '#!/bin/sh\nexec "%s" "$@"\n' "$f" >"$SHIM/$b"
       fi
