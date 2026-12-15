@@ -96,9 +96,16 @@ def _parts(value):
 BACKEND = re.compile(r"[a-z][a-z0-9_-]*")
 
 
+def model_folder(model):
+    """`model` as one folder name: a gateway's ids may hold a `/` (`openrouter/openai/...`), kept as `%2F` (and `%` as
+    `%25`, so it reads back); an id with neither keeps its name."""
+    return str(model).replace("%", "%25").replace("/", "%2F")
+
+
 def key_dir(root, tool, sha, model, case, case_hash, backend=None):
-    """The folder holding every run of one key; `case` may hold a `/` (`<skill>/<case>`). With a `backend` (one plain
-    segment, `[a-z][a-z0-9_-]*`) the tool folder is `<tool>@<backend>`."""
+    """The folder holding every run of one key; `case` may hold a `/` (`<skill>/<case>`), `model` too (`model_folder`).
+    With a `backend` (one plain segment, `[a-z][a-z0-9_-]*`) the tool folder is `<tool>@<backend>`."""
+    model = model_folder(model) if model else model
     for value in (tool, sha, model, case_hash):
         if len(_parts(value)) != 1:
             raise ValueError(f"not a store key: {value!r}")

@@ -209,6 +209,17 @@ class StoreRoot(EvalSandbox):
         self.assertEqual(results.key_dir(root, "claude", "f" * 40, "m-1", "c/x", "e" * 64),
                          root / "claude" / ("f" * 40) / "m-1" / "c" / "x" / ("e" * 64))
 
+    def test_a_model_id_with_a_slash_is_one_folder_that_reads_back(self):
+        root = results.store_root(None)
+        d = results.key_dir(root, "codex", "f" * 40, "openrouter/openai/gpt-x", "c/x", "e" * 64)
+        self.assertEqual(d, root / "codex" / ("f" * 40) / "openrouter%2Fopenai%2Fgpt-x" / "c" / "x" / ("e" * 64))
+        self.assertEqual(results.model_folder("a%2Fb"), "a%252Fb")
+        self.assertNotEqual(results.model_folder("a%2Fb"), results.model_folder("a/b"))
+        self.assertEqual(results.model_folder("claude-sonnet-5-5"), "claude-sonnet-5-5")
+        for bad in ("..", "."):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                results.key_dir(root, "codex", "f" * 40, bad, "c/x", "e" * 64)
+
     def test_a_backend_must_be_one_plain_segment(self):
         root = results.store_root(None)
         for bad in ("", "..", "a/b", "/x", "Docker", "1x", "-x", "a@b", "a b", "a.b", "x\n"):
