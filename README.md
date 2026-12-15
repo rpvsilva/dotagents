@@ -64,8 +64,8 @@ flowchart LR
 | Agent identity guardrails (no PR approvals, no borrowed `gh` token) | ✅ | ✅ | ✅ ² | ✅ | ✅ |
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `guard-secrets` hook | ✅ | ✅ ³ | 🟡 ⁴ | ✅ | ✅ |
-| `allow-task-cleanup` hook | ✅ | ✅ ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
-| Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | ❌ | ✅ | ✅ |
+| `allow-task-cleanup` hook | ✅ | ✅ ¹⁰ | — ⁵ | — ⁵ | — ⁵ |
+| Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | 🟡 ¹⁵ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | ✅ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | ✅ ¹⁴ | 🟡 ⁷ | ✅ | ✅ |
@@ -87,6 +87,7 @@ flowchart LR
 12. Codex reads Claude's plugin and marketplace format, so `install.sh codex` installs the same list (proven by a real run on Codex 0.177).
 13. A mod uses Claude Code's own extension API (panes, hooks on its UI); the other tools have none.
 14. Through `CODEX_API_KEY`, or the gateway without one (proven by real runs on Codex 0.177 through the gateway: `configure/repo-two-agents` passed 3 of 3 runs with `openrouter/openai/gpt-6.2-sol`, each opening the `configure` skill).
+15. Through Cursor's `sessionEnd` hook, not yet proven by a real run. Cursor's transcripts hold no tokens, timestamps or tool results: cost is always `unknown`, and per-step times are spread evenly over the session's real length.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 

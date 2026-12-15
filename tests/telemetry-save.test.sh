@@ -133,6 +133,34 @@ else
   fail "codex save: $saved never appeared"
 fi
 
+# Cursor's sessionEnd payload has no .tool and no .cwd: its snippet passes `cursor`, its .workspace_roots[0] stands in
+# for .cwd, and its .model, .duration_ms and .cursor_version reach Cursor's extractor (adapters/cursor/telemetry/
+# extract.py), its transcript holding none of them. Run as Cursor runs the merged snippet: a shell, the payload on stdin.
+h="$(home cursor)"
+mkdir -p "$SANDBOX/cursor/c1d2e3f4"
+t="$SANDBOX/cursor/c1d2e3f4/c1d2e3f4.jsonl"
+cat >"$t" <<'EOF'
+{"role":"user","message":{"content":[{"type":"text","text":"<user_query>\nlist the files\n</user_query>"}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Listing."},{"type":"tool_use","name":"Shell","input":{"command":"ls"}}]}}
+{"role":"assistant","message":{"content":[{"type":"text","text":"Done."}]}}
+{"type":"turn_ended","status":"success"}
+EOF
+snippet="$(jq -r '.hooks.sessionEnd[0].command' "$REPO/adapters/cursor/hooks/telemetry-save.json")"
+out="$(jq -n --arg t "$t" --arg c "$SANDBOX/proj" '{conversation_id: "c1d2e3f4", session_id: "c1d2e3f4",
+  transcript_path: $t, workspace_roots: [$c], hook_event_name: "sessionEnd", model: "claude-4.6-sonnet",
+  duration_ms: 90000, cursor_version: "2026.03.30", reason: "completed", final_status: "completed"}' |
+  HOME="$h" sh -c "$snippet" 2>&1)" || fail "cursor save: snippet exited non-zero"
+[ -z "$out" ] || fail "cursor save: printed: $out"
+saved="$h/.agents/telemetry/c1d2e3f4.json"
+if wait_for '[ -s "$saved" ]'; then
+  jq -e '.tool == "cursor" and .sessionId == "c1d2e3f4" and .spans[0].tools == {"Bash": 1} and .spans[0].turns == 2
+    and .wallClockSeconds == 90 and .claudeVersions == ["2026.03.30"]
+    and (.spans[0].tokensByModel | keys) == ["cursor:claude-4.6-sonnet"]' "$saved" >/dev/null ||
+    fail "cursor save: not Cursor's run: $(jq -c '{tool, sessionId, wallClockSeconds, claudeVersions}' "$saved")"
+else
+  fail "cursor save: $saved never appeared"
+fi
+
 # A payload with .tool "opencode" is measured by OpenCode's extractor (adapters/opencode/telemetry/extract.py): its
 # .transcript_path is OpenCode's database, and the saved file is named after .session_id. A session id that is not a
 # safe name saves nothing, even with a database named safely.

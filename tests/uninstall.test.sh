@@ -184,8 +184,10 @@ for l in .agents/bin/remote-agent .agents/skills/remote-subagents .claude/skills
 done
 jq -e '.model == "opus" and any(.hooks.SessionEnd[].hooks[]; .command | test("telemetry-save"))' "$home/.claude/settings.json" >/dev/null ||
   fail "uninstall safety-hooks dropped another hook or a setting: $(cat "$home/.claude/settings.json")"
-jq -e '. == {"version": 1, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "orca"}]}]}}' "$home/.cursor/hooks.json" >/dev/null ||
-  fail "uninstall safety-hooks did not leave Cursor's foreign hook alone: $(cat "$home/.cursor/hooks.json")"
+jq -e '.version == 1 and .hooks.Stop == [{"hooks": [{"type": "command", "command": "orca"}]}]
+  and (.hooks | keys) == ["Stop", "sessionEnd"] and (.hooks.sessionEnd | length) == 1
+  and (.hooks.sessionEnd[0].command | test("telemetry-save"))' "$home/.cursor/hooks.json" >/dev/null ||
+  fail "uninstall safety-hooks did not leave Cursor's foreign hook and telemetry hook alone: $(cat "$home/.cursor/hooks.json")"
 [ -z "$(dangling "$home")" ] || fail "uninstall safety-hooks left dangling links: $(dangling "$home")"
 
 # A part another installed part requires stays, even when named.
