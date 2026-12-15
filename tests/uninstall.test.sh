@@ -14,6 +14,10 @@ fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 install() { HOME="$1" DOTAGENTS_SKIP_PLUGINS=1 XDG_CONFIG_HOME="" "$REPO/install.sh" "${@:2}" >/dev/null; }
 uninstall() { HOME="$1" DOTAGENTS_SKIP_PLUGINS=1 XDG_CONFIG_HOME="" "$REPO/uninstall.sh" "${@:2}"; }
 
+# Every group, personal included: what a full install names, since a bare one leaves personal out.
+every=()
+while IFS=$'\t' read -r g _; do every+=("$g"); done < <("$REPO/scripts/parts.sh" groups)
+
 # Every symlink under $1 that points into the repo or at a dotagents path.
 ours() { find "$1" -type l -exec sh -c 'for l; do case "$(readlink "$l")" in "$0"/*|*/.agents/*) echo "$l";; esac; done' "$REPO" {} +; }
 
@@ -35,7 +39,7 @@ echo '{"mcpServers": {"mine": {"url": "https://example.com"}}}' >"$home/.cursor/
 printf 'model = "o3"\n' >"$home/.codex/config.toml"
 ln -s "$SANDBOX/other" "$home/.agents/skills/foreign"
 echo "KEY=value" >"$home/.config/dotagents/mcp.env"
-install "$home" all
+install "$home" all "${every[@]}"
 # The line install.sh writes with codex on PATH (skipped here): uninstalling every part removes it and its emptied table.
 printf '\n[features]\nomit_skill_descriptions = false\n' >>"$home/.codex/config.toml"
 
@@ -239,7 +243,7 @@ home="$SANDBOX/pifull"
 mkdir -p "$home/.pi/agent"
 echo "my pi instructions" >"$home/.pi/agent/AGENTS.md"
 echo '{"mcpServers": {"mine": {"command": "x"}}}' >"$home/.pi/agent/mcp.json"
-install "$home" pi
+install "$home" pi "${every[@]}"
 for f in AGENTS.md extensions/agent-identity.ts extensions/guard-merge.ts extensions/guard-secrets.ts extensions/telemetry-save.ts \
   agents/pr-reviewer.md; do
   [ -L "$home/.pi/agent/$f" ] || fail "install pi did not link ~/.pi/agent/$f"
@@ -264,7 +268,7 @@ mkdir -p "$oc"
 echo "my opencode instructions" >"$oc/AGENTS.md"
 user_oc='{"model": "a/b", "permissions": [{"action": "webfetch", "resource": "*", "effect": "deny"}], "mcp": {"servers": {"mine": {"type": "local", "command": ["x"]}}}}'
 echo "$user_oc" >"$oc/opencode.json"
-install "$home" opencode
+install "$home" opencode "${every[@]}"
 for f in AGENTS.md plugins/guard-merge.ts plugins/guard-secrets.ts plugins/telemetry-save.ts agents/pr-reviewer.md; do
   [ -L "$oc/$f" ] || fail "install opencode did not link ~/.config/opencode/$f"
 done
