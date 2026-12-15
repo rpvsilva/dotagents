@@ -512,7 +512,8 @@ def main():
 def measure_run(entries, pool, args, tool, session_id, versions):
     """The run JSON for these entries and the subagent pool, as `main` prints it: args holds skill, whole and cwd;
     versions(entries) names the tool's versions in the measured window. Exits 2 when there is nothing to measure.
-    The Pi extractor (adapters/pi/telemetry/extract.py) calls it with Pi's entries in this log's shapes."""
+    The Pi, Codex and OpenCode extractors (adapters/<tool>/telemetry/extract.py) call it with their entries in this
+    log's shapes."""
     # Results are looked up across the whole session: one can land in the next span.
     done = results([entries] + [log for _, log, _ in pool])
     rules = secret_rules()

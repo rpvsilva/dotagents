@@ -109,6 +109,30 @@ else
   fail "pi save: $saved never appeared"
 fi
 
+# Codex's SessionEnd payload has no .tool: its snippet passes `codex`, so the hook measures the rollout with Codex's
+# extractor (adapters/codex/telemetry/extract.py). Run as Codex runs the merged snippet: a shell, the payload on stdin.
+h="$(home codex)"
+t="$SANDBOX/sessions/rollout-2026-12-14T10-00-00-019b1c2e-7a10-7d3e-9f00-1a2b3c4d5e6f.jsonl"
+cat >"$t" <<'EOF'
+{"timestamp":"2026-12-14T10:00:00.000Z","type":"session_meta","payload":{"id":"019b1c2e-7a10-7d3e-9f00-1a2b3c4d5e6f","cwd":"/w","cli_version":"0.130.0","source":"cli"}}
+{"timestamp":"2026-12-14T10:00:01.000Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-5.5-codex"}}
+{"timestamp":"2026-12-14T10:00:01.000Z","type":"event_msg","payload":{"type":"user_message","message":"hi"}}
+{"timestamp":"2026-12-14T10:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","arguments":"{\"cmd\":\"ls\"}","call_id":"c1"}}
+{"timestamp":"2026-12-14T10:00:03.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"a"}}
+{"timestamp":"2026-12-14T10:00:03.000Z","type":"token_usage_record","payload":{"model":"gpt-5.5-codex","usage":{"input_tokens":10,"cached_input_tokens":0,"output_tokens":1}}}
+EOF
+snippet="$(jq -r '.hooks.SessionEnd[0].hooks[0].command' "$REPO/adapters/codex/hooks/telemetry-save.json")"
+out="$(payload "$t" | jq '.session_id = "019b1c2e-7a10-7d3e-9f00-1a2b3c4d5e6f"' | HOME="$h" sh -c "$snippet" 2>&1)" ||
+  fail "codex save: snippet exited non-zero"
+[ -z "$out" ] || fail "codex save: printed: $out"
+saved="$h/.agents/telemetry/019b1c2e-7a10-7d3e-9f00-1a2b3c4d5e6f.json"
+if wait_for '[ -s "$saved" ]'; then
+  jq -e '.tool == "codex" and .sessionId == "019b1c2e-7a10-7d3e-9f00-1a2b3c4d5e6f" and .spans[0].tools == {"Bash": 1}
+    and .claudeVersions == ["0.130.0"]' "$saved" >/dev/null || fail "codex save: not Codex's run: $(jq -c '{tool, sessionId}' "$saved")"
+else
+  fail "codex save: $saved never appeared"
+fi
+
 # A payload with .tool "opencode" is measured by OpenCode's extractor (adapters/opencode/telemetry/extract.py): its
 # .transcript_path is OpenCode's database, and the saved file is named after .session_id. A session id that is not a
 # safe name saves nothing, even with a database named safely.

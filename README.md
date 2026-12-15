@@ -65,7 +65,7 @@ flowchart LR
 | `guard-merge` hook | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `guard-secrets` hook | ✅ | 🟡 ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | 🟡 ¹⁰ | ❌ ⁵ | ❌ ⁵ | ❌ ⁵ |
-| Telemetry (`telemetry-save` and reports) | ✅ | ❌ | ❌ | ✅ | ✅ |
+| Telemetry (`telemetry-save` and reports) | ✅ | 🟡 ¹¹ | ❌ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | 🟡 ⁶ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | 🟡 ⁷ | 🟡 ⁷ | ✅ | ✅ |
@@ -82,6 +82,7 @@ flowchart LR
 8. Cursor (now Grok Build) reads `~/.agents/skills` itself, which `install.sh` fills.
 9. Cursor keeps user rules in its settings, not in a file, so there is nothing to link.
 10. Through Codex's `PermissionRequest` hook; not yet proven by a real run.
+11. From Codex's session files, whose format Codex calls unstable; not yet proven by a real run. `pricing.json` prices no OpenAI model yet, so cost is `unknown`.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -156,7 +157,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 | `guard-merge` | 🛑 Blocks `gh pr merge`, PR approvals and pushes to main in repos with a merge gate | Claude, Codex, Cursor, Pi, OpenCode |
 | `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi, OpenCode |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude, Codex |
-| `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Pi, OpenCode |
+| `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Codex, Pi, OpenCode |
 
 ### 🔌 MCP servers
 
