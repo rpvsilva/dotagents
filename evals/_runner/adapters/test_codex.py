@@ -2,13 +2,16 @@
 transcripts and session logs in `fixtures/codex/`, and whole runs through `run.py`'s `run_cases` with a fake `codex`
 on `PATH` that refuses to run unless the key is in its env and not in its argv."""
 import json
+import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 EVALS = HERE.parents[1]
+REPO = EVALS.parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(EVALS))
 
@@ -36,7 +39,7 @@ class AdapterTest(EvalSandbox):
 
     def test_install_word_auth_and_model(self):
         self.assertEqual(self.codex.INSTALL_WORD, "codex")
-        self.assertEqual(tuple(self.codex.AUTH_VARS), ("CODEX_API_KEY",))
+        self.assertEqual(tuple(self.codex.AUTH_VARS), ("CODEX_API_KEY", "GATEWAY_API_KEY"))
         self.assertFalse(self.codex.USES_CASE_MODEL)
         self.assertIn("codex", adapters.names())
 
@@ -45,10 +48,32 @@ class AdapterTest(EvalSandbox):
         home.mkdir()
         self.codex.prepare_home(home)
         self.assertTrue((home / ".codex").is_dir())
+        self.assertFalse((home / ".codex" / "config.toml").exists())
+
+    def test_without_codex_api_key_a_gateway_setting_sends_codex_through_it(self):
+        subprocess.run(["bash", str(REPO / "scripts" / "settings.sh"), "set", "remote", "base_url",
+                        "https://gateway.example/", "--machine"], check=True, capture_output=True)
+        home = self.tmp / "eval-home"
+        home.mkdir()
+        with mock.patch.dict(os.environ, {"GATEWAY_API_KEY": "gw-secret"}):
+            os.environ.pop("CODEX_API_KEY", None)
+            self.codex.prepare_home(home)
+        config = (home / ".codex" / "config.toml").read_text()
+        self.assertEqual(config, 'model_provider = "gateway"\n\n[model_providers.gateway]\nname = "gateway"\n'
+                                 'base_url = "https://gateway.example/"\nenv_key = "GATEWAY_API_KEY"\n'
+                                 'wire_api = "responses"\n')
+        self.assertNotIn("gw-secret", config)
+        # A CODEX_API_KEY wins: no gateway.
+        other = self.tmp / "other-home"
+        other.mkdir()
+        with mock.patch.dict(os.environ, {"CODEX_API_KEY": "k"}):
+            self.codex.prepare_home(other)
+        self.assertFalse((other / ".codex" / "config.toml").exists())
 
     def test_command_is_codex_exec_json_in_a_workspace_write_sandbox(self):
         argv = self.codex.command("set max_parallel to 2", MODEL, CAPS, self.tmp)
         self.assertEqual(argv, ["codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
+                                "-c", f'sandbox_workspace_write.writable_roots=["{self.tmp / ".agents"}"]',
                                 "-m", MODEL, "set max_parallel to 2"])
 
     def test_command_refuses_a_prompt_read_as_an_option(self):

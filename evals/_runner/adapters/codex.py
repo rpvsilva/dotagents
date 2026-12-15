@@ -1,7 +1,12 @@
 """The Codex adapter: `codex exec --json` headless, and the parse of its JSONL events and session log.
 
-Auth is `CODEX_API_KEY` alone, passed to the codex process only (never a saved login: the home is throwaway). Codex
-has no turn or cost cap flag, so `run.py` checks the turns counted here and the cost against the caps after the run.
+Auth is `CODEX_API_KEY`, passed to the codex process only (never a saved login: the home is throwaway). Without it,
+when the Setting `remote.base_url` is set, every run goes through that gateway, as a remote Codex run does: the
+throwaway home's ~/.codex/config.toml gets a provider named `gateway` (that URL, `wire_api = "responses"`, the key
+from GATEWAY_API_KEY, which `run.py` reads from remote.env when it is not exported). Codex speaks only the Responses
+API, so the gateway must serve it (LiteLLM does for any model), whatever `remote.gateway_api` names for other tools.
+Codex has no turn or cost cap flag, so `run.py` checks the turns counted here and the cost against the caps after
+the run.
 
 Tokens are the last `turn.completed.usage`, the thread's running total: `input_tokens` less `cached_input_tokens` as
 `input`, `cached_input_tokens` as `cacheRead`, `output_tokens` as `output` (it already holds the reasoning tokens,
@@ -13,29 +18,63 @@ last completed `agent_message` item's text. The event shape is from Codex's docs
 subagent items unverified until the first real run.
 """
 import json
+import os
+import subprocess
 from pathlib import Path
 
 from . import TRANSCRIPT
 
 INSTALL_WORD = "codex"
-AUTH_VARS = ("CODEX_API_KEY",)
+AUTH_VARS = ("CODEX_API_KEY", "GATEWAY_API_KEY")
 USES_CASE_MODEL = False
-RENEW = "a new CODEX_API_KEY"
+RENEW = "a new CODEX_API_KEY, or a new GATEWAY_API_KEY in remote.env"
+SETTINGS = Path(__file__).resolve().parents[3] / "scripts" / "settings.sh"
 
 KINDS = ("input", "output", "cacheRead", "cacheWrite5m", "cacheWrite1h")
 TURN_END = ("turn.completed", "turn.failed", "error")
 
 
+def setting(key):
+    """The effective value of Setting `remote.<key>` on this machine; "" when unset or unreadable."""
+    try:
+        out = subprocess.run(["bash", str(SETTINGS), "get", "remote", key], capture_output=True, encoding="utf-8",
+                             stdin=subprocess.DEVNULL, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def gateway_config():
+    """The config.toml that sends Codex through the gateway; None with CODEX_API_KEY set or no remote.base_url."""
+    url = setting("base_url")
+    if os.environ.get("CODEX_API_KEY") or not url:
+        return None
+    if any(c in url for c in '"\\\n'):
+        raise ValueError("remote.base_url holds a character a TOML string cannot take as is")
+    return ('model_provider = "gateway"\n\n[model_providers.gateway]\nname = "gateway"\n'
+            f'base_url = "{url}"\nenv_key = "GATEWAY_API_KEY"\nwire_api = "responses"\n')
+
+
 def prepare_home(home):
     # install.sh codex skips without ~/.codex (install.sh:170-174).
-    (Path(home) / ".codex").mkdir(parents=True, exist_ok=True)
+    codex = Path(home) / ".codex"
+    codex.mkdir(parents=True, exist_ok=True)
+    config = gateway_config()
+    if config:
+        (codex / "config.toml").write_text(config, encoding="utf-8")
 
 
 def command(prompt, model, caps, work):
     # capped closes stdin, so the prompt is an argument, where a leading `-` would be read as an option.
     if prompt.lstrip().startswith("-"):
         raise ValueError("a prompt starting with '-' would be read as an option by codex")
-    return ["codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check", "-m", model, prompt]
+    # workspace-write keeps a project's .agents read-only unless a rule names it (Codex's protected metadata,
+    # codex-rs/protocol/src/permissions.rs), and skills write their Settings there: the run's own .agents is writable.
+    agents = str(Path(work) / ".agents")
+    if any(c in agents for c in '"\\\n'):
+        raise ValueError("the work folder holds a character a TOML string cannot take as is")
+    return ["codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
+            "-c", f'sandbox_workspace_write.writable_roots=["{agents}"]', "-m", model, prompt]
 
 
 def events(path):
