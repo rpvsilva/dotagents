@@ -73,7 +73,7 @@ class AdapterTest(EvalSandbox):
     def test_command_is_codex_exec_json_in_a_workspace_write_sandbox(self):
         argv = self.codex.command("set max_parallel to 2", MODEL, CAPS, self.tmp)
         self.assertEqual(argv, ["codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
-                                "-c", 'approval_policy="never"',
+                                "-c", 'approval_policy="never"', "-c", "features.omit_skill_descriptions=false",
                                 "-c", f'sandbox_workspace_write.writable_roots=["{self.tmp / ".agents"}"]',
                                 "-m", MODEL, "set max_parallel to 2"])
 

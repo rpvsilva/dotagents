@@ -36,6 +36,8 @@ printf 'model = "o3"\n' >"$home/.codex/config.toml"
 ln -s "$SANDBOX/other" "$home/.agents/skills/foreign"
 echo "KEY=value" >"$home/.config/dotagents/mcp.env"
 install "$home" all
+# The line install.sh writes with codex on PATH (skipped here): uninstalling every part removes it and its emptied table.
+printf '\n[features]\nomit_skill_descriptions = false\n' >>"$home/.codex/config.toml"
 
 # Dry run: prints the plan, changes nothing.
 before="$(state "$home")"

@@ -77,6 +77,10 @@ def command(prompt, model, caps, work):
     # even `ls` saw its commands fail silently and flailed; with "never", a blocked command returns the sandbox's error.
     return ["codex", "exec", "--json", "--sandbox", "workspace-write", "--skip-git-repo-check",
             "-c", 'approval_policy="never"',
+            # Skill descriptions shown, as install.sh codex sets them (it skips that under DOTAGENTS_SKIP_PLUGINS,
+            # which every eval install sets): without them a model sees skill names alone and rarely opens the one
+            # the case is about.
+            "-c", "features.omit_skill_descriptions=false",
             "-c", f'sandbox_workspace_write.writable_roots=["{agents}"]', "-m", model, prompt]
 
 
