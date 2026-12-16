@@ -426,7 +426,7 @@ grep -q "pi install npm:pi-subagents" "$SANDBOX/pisel.out" || fail "install.sh p
 # each hook plugin, every agent wrapper and the MCP servers in OpenCode's shape beside the user's; a second run changes
 # nothing. ocsel: pr-loop's agents only.
 grep -q "^opencode: ~/.config/opencode not found, skipping" "$SANDBOX/oc-skip.out" || fail "opencode without ~/.config/opencode did not skip"
-[ ! -e "$SANDBOX/pi-nopkg/.config" ] || fail "install.sh opencode without ~/.config/opencode made it"
+[ ! -e "$SANDBOX/pi-nopkg/.config/opencode" ] || fail "install.sh opencode without ~/.config/opencode made it"
 home="$SANDBOX/ocfull"
 oc="$home/.config/opencode"
 assert_link "$oc/AGENTS.md" "$REPO/global/AGENTS.md"
@@ -594,7 +594,10 @@ want_remote=".agents/bin/capped -> $REPO/scripts/capped
   fail "install.sh remote linked: $(diff <(echo "$want_remote") "$SANDBOX/remote.links")"
 for t in shared claude codex cursor; do grep -qx "$t" "$SANDBOX/remote.out" || fail "install.sh remote did not print section $t"; done
 grep -q "^== .claude/settings.json" "$SANDBOX/remote.configs" || fail "install.sh remote lost ~/.claude/settings.json"
-[ "$(grep -c '^== ' "$SANDBOX/remote.configs")" -eq 1 ] || fail "install.sh remote wrote config files: $(grep '^== ' "$SANDBOX/remote.configs")"
+# The saved selection aside (scripts/selection.sh), install.sh remote writes no config file.
+grep -qx "== .config/dotagents/installed" "$SANDBOX/remote.configs" || fail "install.sh remote saved no selection"
+[ "$(grep '^== ' "$SANDBOX/remote.configs" | grep -cvx '== .config/dotagents/installed')" -eq 1 ] ||
+  fail "install.sh remote wrote config files: $(grep '^== ' "$SANDBOX/remote.configs")"
 
 # The same selective install twice changes nothing.
 cmp -s "$SANDBOX/remote.links" "$SANDBOX/remote-again.links" || fail "second install.sh remote changed the links"

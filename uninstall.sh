@@ -18,6 +18,8 @@
 #     parts' links one by one, and from the merged configs only their snippets and the hooks calling their scripts.
 #   - --purge also deletes dotagents' own data: ~/.config/dotagents (secrets, Settings), ~/.agents/telemetry and
 #     ~/.agents/runs. ~/.dotagents-backup is always kept: it holds your original files.
+#   - The saved selection install.sh --update reinstalls (scripts/selection.sh) loses what goes: all of it on a full
+#     uninstall, the tool word on one tool's, the selected parts on a selection from every tool.
 #   - --dry-run prints what would change and changes nothing.
 # Every config file it edits is copied to ~/.dotagents-backup/<timestamp>-uninstall/ first. Running it twice is safe.
 set -euo pipefail
@@ -429,6 +431,18 @@ case "$target" in
   opencode) uninstall_opencode ;;
   all) uninstall_claude; uninstall_codex; uninstall_cursor; uninstall_pi; uninstall_opencode; uninstall_shared ;;
 esac
+
+# The saved selection (scripts/selection.sh), so `install.sh --update` does not install back what went: a full
+# uninstall clears it, one tool's drops that tool, and a selection from every tool drops the selected parts. A selection
+# from one tool leaves it: the parts stay for the others.
+if [ "$dry" -eq 0 ]; then
+  if [ ${#words[@]} -eq 0 ]; then
+    if [ "$target" = all ]; then "$REPO/scripts/selection.sh" clear; else "$REPO/scripts/selection.sh" drop-tool "$target"; fi
+  elif [ "$target" = all ] && [ -n "$chosen" ]; then
+    # shellcheck disable=SC2086 # one part name per word
+    "$REPO/scripts/selection.sh" remove $chosen
+  fi
+fi
 
 [ "$purge" -eq 0 ] || { [ "$target" = all ] && [ ${#words[@]} -eq 0 ]; } ||
   echo "--purge applies to a full uninstall only: dotagents data kept"

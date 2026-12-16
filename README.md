@@ -207,7 +207,7 @@ git clone https://github.com/rpvsilva/dotagents.git && cd dotagents
 ./install.sh remote pr-loop epics security safety-hooks agent-flow small-tools
 ```
 
-That installs every public group for every tool and leaves out `personal`. To install a release instead of the latest `main`, clone its tag (`git clone --branch v1.2.0 --depth 1 ...`); `./install.sh --version` prints the version you run. See [Releases](docs/releases.md). A bare `./install.sh` does the same. The maintainer's `personal` example (their global instructions, guardrails and plugins) is installed only when you name it: `./install.sh personal`.
+That installs every public group for every tool and leaves out `personal`. To install a release instead of the latest `main`, clone its tag (`git clone --branch v1.2.0 --depth 1 ...`); `./install.sh --version` prints the version you run, and `./install.sh --update` moves to the newest release (or pulls `main`) and installs your groups again. See [Releases](docs/releases.md). A bare `./install.sh` does the same. The maintainer's `personal` example (their global instructions, guardrails and plugins) is installed only when you name it: `./install.sh personal`.
 
 `install.sh [tool] [<group>|<part>...]` and `uninstall.sh [--dry-run] [--purge] [tool] [<group>|<part>...]` take their words in any order: at most one tool word and any groups or parts (`scripts/parts.sh list`). `install.sh` takes the tool words `all`, `shared`, `claude`, `codex`, `cursor` and `pi`; `uninstall.sh` takes `all`, `claude`, `codex`, `cursor` and `pi`, not `shared` (the shared `~/.agents` links go only with `all`). A second tool word or an unknown word prints the usage and exits 1.
 
