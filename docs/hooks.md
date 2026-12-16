@@ -12,6 +12,7 @@ A **hook** runs at a moment like "before a shell command" or "when the session e
 | 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor, Pi, OpenCode |
 | ✅ [`allow-task-cleanup`](#-allow-task-cleanup) | Approves deleting finished branches and worktrees | Claude Code |
 | 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code, Codex, Cursor, Pi, OpenCode |
+| 🔔 [`update-check`](#-update-check) | Tells you when dotagents has an update | Claude Code, Codex |
 
 > ⚠️ These are guardrails against mistakes, not a security boundary. You can still run anything yourself.
 
@@ -63,6 +64,14 @@ For anything else it has no opinion, and the tool asks you as usual.
 It runs in the background, prints nothing and never fails the session. Turn it off with the `telemetry` skill's `auto_save` Setting ([settings.md](settings.md)).
 
 Cursor's `sessionEnd` hook runs it on the session's agent transcript, passing the model, length and Cursor version from the hook's payload. Cursor's transcripts hold no tokens, timestamps or tool results, so a Cursor run has no cost, and its per-step times are spread evenly over the session's real length ([Cursor adapter](../adapters/cursor/README.md)); no real run has proven it yet. Codex's `SessionEnd` hook runs it on the session's rollout file; Codex's own docs call that file's format unstable, so a Codex update may need the extractor changed ([Codex adapter](../adapters/codex/README.md)). Pi's extension runs it when a session ends ([Pi adapter](../adapters/pi/README.md)), and OpenCode's plugin each time a top-level session's run ends, saving over the last one ([OpenCode adapter](../adapters/opencode/README.md)).
+
+## 🔔 `update-check`
+
+**Does:** when a session starts, it shows you one line when your dotagents checkout is behind: `dotagents 2.1.0 is out (you have 2.0.0): run <checkout>/install.sh --update`, or on a branch, that the branch has new commits. Nothing when it is up to date. The line goes to you only, not to the model ([Releases](releases.md)).
+
+It never waits on the network: it shows the result of the last check, and when that is over a day old it starts a new one in the background (`scripts/update.sh --check`, a `git ls-remote` that never prompts for a password). So a new release shows up in the session after the check that finds it. It never changes the checkout: updating is always `./install.sh --update`.
+
+It comes with the `updates` group; `./uninstall.sh update-check` stops it. Claude Code runs it on a new session (not on resume, `/clear` or compaction), Codex on each session start (trust it with `/hooks`). Cursor's session-start hook can only add text for the model, so Cursor, Pi and OpenCode have no wiring.
 
 ## ➕ Adding a hook
 

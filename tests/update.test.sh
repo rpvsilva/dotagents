@@ -12,7 +12,7 @@ fails=0
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-export GIT_CONFIG_NOSYSTEM=1 DOTAGENTS_SKIP_PLUGINS=1 XDG_CONFIG_HOME=""
+export GIT_CONFIG_NOSYSTEM=1 DOTAGENTS_SKIP_PLUGINS=1 XDG_CONFIG_HOME="" XDG_CACHE_HOME=""
 
 # Runs script $3 of checkout $1 with home $2 and the arguments after, stdin closed (no terminal).
 run() { HOME="$2" "$1/$3" "${@:4}" </dev/null; }
@@ -99,6 +99,54 @@ mkdir -p "$empty"
 out="$(run "$user" "$empty" install.sh --update 2>&1)" && fail "update with no saved selection exited 0"
 grep -q "no saved selection" <<<"$out" || fail "no-selection refusal did not say why: $out"
 out="$(run "$user" "$home" install.sh --update --nope 2>&1)" && fail "update with an unknown option exited 0: $out"
+
+# --check names an update and changes nothing; up to date or unreachable, it prints nothing and exits 0.
+chk="$SANDBOX/chk"
+git clone --quiet -c advice.detachedHead=false --branch v1.0.0 "file://$origin" "$chk"
+before="$(git -C "$chk" rev-parse HEAD)"
+out="$("$chk/scripts/update.sh" --check 2>&1)" || fail "--check exited non-zero: $out"
+[ "$out" = "dotagents 2.0.0 is out (you have 1.0.0): run $chk/install.sh --update" ] || fail "--check on 1.0.0 printed: $out"
+[ "$(git -C "$chk" rev-parse HEAD)" = "$before" ] || fail "--check moved the checkout"
+out="$("$user/scripts/update.sh" --check 2>&1)" || fail "--check up to date exited non-zero"
+[ -z "$out" ] || fail "--check up to date printed: $out"
+git -C "$branch" reset --quiet --hard v1.1.0
+out="$("$branch/scripts/update.sh" --check 2>&1)" || fail "--check on a branch exited non-zero"
+grep -q "^dotagents: main has new commits on origin (you have 1.1.0)" <<<"$out" || fail "--check behind on a branch printed: $out"
+git -C "$branch" merge --quiet --ff-only origin/main
+out="$("$branch/scripts/update.sh" --check 2>&1)" || fail "--check on an up-to-date branch exited non-zero"
+[ -z "$out" ] || fail "--check on an up-to-date branch printed: $out"
+git -C "$shallow" remote set-url origin "$SANDBOX/nowhere"
+git -C "$shallow" -c advice.detachedHead=false checkout --quiet --detach
+out="$("$shallow/scripts/update.sh" --check 2>&1)" || fail "--check with no remote exited non-zero: $out"
+[ -z "$out" ] || fail "--check with no remote printed: $out"
+
+# The update-check hook, linked as install.sh links it: no line until a background check has run, then the line as
+# JSON; once HEAD moves, nothing from the old check.
+hh="$SANDBOX/hookhome"
+mkdir -p "$hh/.agents/hooks"
+ln -s "$chk/scripts/hooks/update-check.sh" "$hh/.agents/hooks/update-check.sh"
+hook() { HOME="$hh" "$hh/.agents/hooks/update-check.sh" <<<'{"hook_event_name": "SessionStart"}'; }
+out="$(hook)" || fail "update-check exited non-zero"
+[ -z "$out" ] || fail "update-check printed before any check: $out"
+cache="$hh/.cache/dotagents/update-check"
+for _ in $(seq 1 100); do [ -n "$(sed -n 3p "$cache" 2>/dev/null)" ] && break; sleep 0.3; done
+[ "$(sed -n 2p "$cache")" = "$before" ] || fail "update-check cached another HEAD: $(cat "$cache")"
+out="$(hook)"
+[ "$(jq -r .systemMessage <<<"$out" 2>/dev/null)" = "dotagents 2.0.0 is out (you have 1.0.0): run $chk/install.sh --update" ] ||
+  fail "update-check after a check printed: $out"
+git -C "$chk" -c advice.detachedHead=false checkout --quiet v2.0.0
+out="$(hook)"
+[ -z "$out" ] || fail "update-check after HEAD moved printed the old line: $out"
+for _ in $(seq 1 100); do [ "$(sed -n 2p "$cache")" = "$(git -C "$chk" rev-parse HEAD)" ] && break; sleep 0.3; done
+sleep 1
+
+# install.sh with the updates group links the hook and wires it into Claude Code's SessionStart.
+uh="$SANDBOX/updhome"
+mkdir -p "$uh/.claude"
+run "$REPO" "$uh" install.sh claude updates >/dev/null
+[ "$(readlink "$uh/.agents/hooks/update-check.sh")" = "$REPO/scripts/hooks/update-check.sh" ] || fail "updates did not link update-check"
+jq -e '.hooks.SessionStart[].hooks[].command | select(test("update-check.sh"))' "$uh/.claude/settings.json" >/dev/null ||
+  fail "updates did not wire update-check into Claude's SessionStart"
 
 # uninstall.sh takes out of the selection what it removes.
 h="$SANDBOX/sel"

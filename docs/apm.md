@@ -26,11 +26,14 @@ Group by tool. `fails` means nothing useful landed; `partial` means the skills l
 |---|---|---|---|
 | `remote` | fails | fails | fails |
 | `safety-hooks` | fails | fails | fails |
+| `updates` ¹ | fails | fails | fails |
 | `agent-flow` | fails | fails | fails |
 | `small-tools` | partial | partial | partial |
 | `pr-loop` | partial | partial | partial |
 | `epics` | partial | partial | partial |
 | `security` | partial | partial | partial |
+
+¹ Added after the study, on 2026-12-16, with the same APM version and `run.sh`: like `safety-hooks`, a Group of hooks alone, it gets no hook installed and the same breakages.
 
 ## Breakages
 
