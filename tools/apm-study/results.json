@@ -492,6 +492,71 @@
           }
         ]
       }
+    },
+    "updates": {
+      "codex": {
+        "status": "fails",
+        "breakages": [
+          {
+            "id": "relative-path-deps",
+            "description": "A package's `../x` path dependencies fail to resolve: APM copies the package first, so the meta-package installs nothing until the paths are absolute."
+          },
+          {
+            "id": "shared-missing",
+            "description": "The shared files package has no SKILL.md, so APM deploys nothing: `../_shared/` links and protocol scripts of every skill point nowhere."
+          },
+          {
+            "id": "core-commands-missing",
+            "description": "No `settings` or `capped` command lands on PATH or in `~/.agents/bin`: skills that call them need `./install.sh core` as well."
+          },
+          {
+            "id": "hooks-not-installed",
+            "description": "No hook script, wiring or hooks library lands (the generator has no hook package): the Group's hooks never run."
+          }
+        ]
+      },
+      "cursor": {
+        "status": "fails",
+        "breakages": [
+          {
+            "id": "relative-path-deps",
+            "description": "A package's `../x` path dependencies fail to resolve: APM copies the package first, so the meta-package installs nothing until the paths are absolute."
+          },
+          {
+            "id": "shared-missing",
+            "description": "The shared files package has no SKILL.md, so APM deploys nothing: `../_shared/` links and protocol scripts of every skill point nowhere."
+          },
+          {
+            "id": "core-commands-missing",
+            "description": "No `settings` or `capped` command lands on PATH or in `~/.agents/bin`: skills that call them need `./install.sh core` as well."
+          },
+          {
+            "id": "hooks-not-installed",
+            "description": "No hook script, wiring or hooks library lands (the generator has no hook package): the Group's hooks never run."
+          }
+        ]
+      },
+      "claude": {
+        "status": "fails",
+        "breakages": [
+          {
+            "id": "relative-path-deps",
+            "description": "A package's `../x` path dependencies fail to resolve: APM copies the package first, so the meta-package installs nothing until the paths are absolute."
+          },
+          {
+            "id": "shared-missing",
+            "description": "The shared files package has no SKILL.md, so APM deploys nothing: `../_shared/` links and protocol scripts of every skill point nowhere."
+          },
+          {
+            "id": "core-commands-missing",
+            "description": "No `settings` or `capped` command lands on PATH or in `~/.agents/bin`: skills that call them need `./install.sh core` as well."
+          },
+          {
+            "id": "hooks-not-installed",
+            "description": "No hook script, wiring or hooks library lands (the generator has no hook package): the Group's hooks never run."
+          }
+        ]
+      }
     }
   }
 }
