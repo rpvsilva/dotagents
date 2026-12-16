@@ -163,7 +163,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 | `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi, OpenCode |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude, Codex |
 | `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Codex, Pi, OpenCode |
-| `update-check` | 🔔 Says at session start when dotagents has an update, and how to take it | Claude, Codex |
+| `update-check` | 🔔 Says at session start when dotagents has an update, and how to take it | Claude, Codex, Pi |
 
 ### 🔌 MCP servers
 
