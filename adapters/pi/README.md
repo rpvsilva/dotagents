@@ -9,6 +9,7 @@
   - It blocks the call when the script exits 2, and gives the script's stderr as the reason.
   - `guard-merge` and `guard-secrets` are wired.
   - `allow-task-cleanup` has no Pi twin: it answers Claude Code's approval prompt, and Pi asks for none.
+  - `update-check.ts` runs on `session_start` when the reason is `startup` or `new`: it runs `~/.agents/hooks/update-check.sh` and shows the `.systemMessage` it prints with `ctx.ui.notify`, as an info notice to you. No line, a failing hook or no UI shows nothing.
   - `telemetry-save.ts` runs on `session_shutdown` instead: it sends `~/.agents/hooks/telemetry-save.sh` the session file as `.transcript_path`, with `.session_id`, `.cwd` and `.tool` `pi`. A session with no file (`--no-session`) saves nothing.
 - **`telemetry/extract.py`** (the `telemetry` skill): Pi's extractor, with the Claude extractor's options and output. It rewrites a Pi session into Claude's log shapes and measures it with `adapters/claude/telemetry/extract.py`'s code.
   - A typed `/skill:<name>` starts a span, and so does the model reading a `skills/<name>/SKILL.md`.

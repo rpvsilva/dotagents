@@ -114,6 +114,47 @@ jq -e '. == {transcript_path: "/s/x_sid.jsonl", session_id: "sid", cwd: "/w", to
   || fail "telemetry-save: the hook got $(cat "$SANDBOX/telemetry.got" 2>/dev/null)"
 rm "$home/.agents/hooks/telemetry-save.sh"
 
+# update-check: on a fresh session_start (startup, new) it shows the hook's .systemMessage with ctx.ui.notify; a resume,
+# fork or reload, no line, a failing hook or no UI shows nothing. A stub hook prints what $SANDBOX/update.out holds.
+cat >"$SANDBOX/start.mjs" <<'EOF2'
+const ext = (await import(process.argv[2])).default;
+const handlers = {};
+ext({ on: (event, fn) => { handlers[event] = fn; } });
+const ui = process.argv[4] === "noui" ? undefined : { notify: (m, l) => console.log(`notify ${l}: ${m}`) };
+await handlers.session_start({ type: "session_start", reason: process.argv[3] }, { cwd: "/w", ui });
+EOF2
+rm "$home/.agents/hooks/update-check.sh"
+# shellcheck disable=SC2016 # the stub's $(...) runs in the stub, not here
+printf '#!/usr/bin/env bash\ncat >"%s"\ncat "%s"\nexit "$(cat "%s" 2>/dev/null || echo 0)"\n' \
+  "$SANDBOX/update.got" "$SANDBOX/update.out" "$SANDBOX/update.rc" >"$home/.agents/hooks/update-check.sh"
+chmod +x "$home/.agents/hooks/update-check.sh"
+start() { HOME="$home" node ${node_args[@]+"${node_args[@]}"} --no-warnings "$SANDBOX/start.mjs" "$REPO/adapters/pi/hooks/update-check.ts" "$@"; }
+echo '{"systemMessage":"dotagents 2.1.0 is out (you have 2.0.0): run /r/install.sh --update"}' >"$SANDBOX/update.out"
+for reason in startup new; do
+  out="$(start "$reason")" || fail "update-check: node failed on $reason"
+  [ "$out" = "notify info: dotagents 2.1.0 is out (you have 2.0.0): run /r/install.sh --update" ] ||
+    fail "update-check on $reason showed: $out"
+done
+jq -e '.hook_event_name == "SessionStart" and .source == "new" and .cwd == "/w"' "$SANDBOX/update.got" >/dev/null 2>&1 ||
+  fail "update-check: the hook got $(cat "$SANDBOX/update.got" 2>/dev/null)"
+for reason in resume fork reload; do
+  rm -f "$SANDBOX/update.got"
+  out="$(start "$reason")" || fail "update-check: node failed on $reason"
+  [ -z "$out" ] && [ ! -e "$SANDBOX/update.got" ] || fail "update-check on $reason ran the hook or showed: $out"
+done
+out="$(start startup noui)" || fail "update-check: node failed with no UI"
+[ -z "$out" ] || fail "update-check with no UI showed: $out"
+: >"$SANDBOX/update.out"
+out="$(start startup)" || fail "update-check: node failed with no line"
+[ -z "$out" ] || fail "update-check with no line showed: $out"
+echo '{"systemMessage":"x"}' >"$SANDBOX/update.out"
+echo 1 >"$SANDBOX/update.rc"
+out="$(start startup)" || fail "update-check: node failed with a failing hook"
+[ -z "$out" ] || fail "update-check with a failing hook showed: $out"
+rm "$home/.agents/hooks/update-check.sh"
+out="$(start startup)" || fail "update-check: node failed with no hook script"
+[ -z "$out" ] || fail "update-check with no hook script showed: $out"
+
 # A hook script that is missing blocks nothing, as in Claude Code.
 rm "$home/.agents/hooks/guard-secrets.sh"
 check adapters/pi/hooks/guard-secrets.ts "$P	bash	{\"command\": \"cat secrets/token.txt\"}" "allow"

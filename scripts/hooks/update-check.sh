@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tells you at session start when dotagents has an update: Claude Code's and Codex's SessionStart hook. It prints
-# {"systemMessage": "<line>"}, which both show to you and neither gives the model, naming the new release (or, on a
-# branch, the new commits) and `install.sh --update`; when there is none, it prints nothing.
+# Tells you at session start when dotagents has an update: Claude Code's and Codex's SessionStart hook, and Pi's through
+# adapters/pi/hooks/update-check.ts. It prints {"systemMessage": "<line>"}, which each shows to you and none gives the
+# model, naming the new release (or, on a branch, the new commits) and `install.sh --update`; when there is none, it
+# prints nothing.
 # It never waits on the network: the line comes from the last check, kept in
 # ${XDG_CACHE_HOME:-~/.cache}/dotagents/update-check (the time, the checkout's HEAD and the line). When that is over a
 # day old, or HEAD has moved since (an update ran), it starts `scripts/update.sh --check` detached in the background
