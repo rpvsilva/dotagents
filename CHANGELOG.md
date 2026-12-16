@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.1.0](https://github.com/rpvsilva/dotagents/compare/v2.0.0...v2.1.0) (2026-12-16)
+
+
+### Features
+
+* **hooks:** tell you at session start when dotagents has an update ([#648](https://github.com/rpvsilva/dotagents/issues/648)) ([811cbd3](https://github.com/rpvsilva/dotagents/commit/811cbd32305965310917dda13f1d19a9a9a9fd0e))
+* **install:** save the selection and add install.sh --update ([#646](https://github.com/rpvsilva/dotagents/issues/646)) ([f410921](https://github.com/rpvsilva/dotagents/commit/f410921199f63fda267638155a40fa5bdb90a2f6))
+* **opencode:** show the update-check notice as a toast ([#650](https://github.com/rpvsilva/dotagents/issues/650)) ([c921297](https://github.com/rpvsilva/dotagents/commit/c921297b0fd822eb2508885420fd4c5ed28bc1be))
+* **pi:** show the update-check notice at session start ([#649](https://github.com/rpvsilva/dotagents/issues/649)) ([3bc5a44](https://github.com/rpvsilva/dotagents/commit/3bc5a4441de03d61247223a5fa560b8d52e16773))
+
 ## [2.0.0](https://github.com/rpvsilva/dotagents/compare/v1.0.0...v2.0.0) (2026-12-15)
 
 
