@@ -12,7 +12,7 @@
 ![OpenCode](https://img.shields.io/badge/OpenCode-partial-211E1E)
 ![Shell](https://img.shields.io/badge/shell-bash_3.2+-4EAA25?logo=gnubash&logoColor=white)
 
-🧩 14 skills · 🧑‍🤝‍🧑 9 subagents · 🪝 4 hooks · 🔌 2 MCP servers · ☁️ remote runs
+🧩 14 skills · 🧑‍🤝‍🧑 9 subagents · 🪝 5 hooks · 🔌 2 MCP servers · ☁️ remote runs
 
 [Tool support](#-tool-support) · [What's included](#-whats-included) · [Install](#-install) · [Use](#-use) · [Docs](#-docs) · [Contributing](#-contributing)
 
@@ -163,6 +163,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 | `guard-secrets` | 🔒 Blocks reading secret files and committing secrets | Claude, Codex, Cursor, Pi, OpenCode |
 | `allow-task-cleanup` | ✅ Approves deleting finished branches and worktrees without asking | Claude, Codex |
 | `telemetry-save` | 📊 Saves each session's cost and steps when it ends | Claude, Codex, Pi, OpenCode |
+| `update-check` | 🔔 Says at session start when dotagents has an update, and how to take it | Claude, Codex |
 
 ### 🔌 MCP servers
 
@@ -194,6 +195,7 @@ Every skill, subagent, mod, hook and folder part belongs to one **group**, a fea
 | `safety-hooks` | The `guard-secrets`, `guard-merge` and `allow-task-cleanup` hooks |
 | `agent-flow` | The `agent-flow` mod: the session's agents, remote runs included, as a live org chart, and each one's log |
 | `small-tools` | `remember`, `telemetry`, the `telemetry-save` hook and the MCP servers |
+| `updates` | The `update-check` hook: a line at session start when a new release (or, on a branch, new commits) is out |
 | `personal` | The maintainer's own instructions, guardrails and plugins (`global/`) and `add-plugin`, kept as an example; a public install leaves it out |
 
 Install one group with `./install.sh <group>` (see [Install](#-install)).
@@ -204,7 +206,7 @@ Needs `bash`, `git` and `jq`. The `claude` CLI is needed for plugins and MCP ser
 
 ```sh
 git clone https://github.com/rpvsilva/dotagents.git && cd dotagents
-./install.sh remote pr-loop epics security safety-hooks agent-flow small-tools
+./install.sh remote pr-loop epics security safety-hooks agent-flow small-tools updates
 ```
 
 That installs every public group for every tool and leaves out `personal`. To install a release instead of the latest `main`, clone its tag (`git clone --branch v1.2.0 --depth 1 ...`); `./install.sh --version` prints the version you run, and `./install.sh --update` moves to the newest release (or pulls `main`) and installs your groups again. See [Releases](docs/releases.md). A bare `./install.sh` does the same. The maintainer's `personal` example (their global instructions, guardrails and plugins) is installed only when you name it: `./install.sh personal`.

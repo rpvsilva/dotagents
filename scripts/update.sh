@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Updates this checkout and installs the saved selection again: what `./install.sh --update [--yes]` runs.
+# --check changes nothing: it asks the remote alone (git ls-remote, no fetch), prints one line naming the update when
+# there is one and nothing otherwise, and exits 0 either way, also when the remote cannot be reached. The update-check
+# hook (scripts/hooks/update-check.sh) runs it once a day.
 #   - On a branch (main, say): fetches its upstream, prints the commits coming in and fast-forwards to it.
 #   - Detached (a release tag, as docs/releases.md clones one): finds the newest v<x.y.z> tag on the remote, prints the
 #     CHANGELOG.md sections between this checkout's VERSION and it, and checks it out (a shallow clone fetches that
@@ -14,14 +17,16 @@
 set -euo pipefail
 
 main() {
-  local REPO yes=0 a
+  local REPO yes=0 check=0 a
   REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   for a in "$@"; do
     case "$a" in
       --yes) yes=1 ;;
-      *) echo "usage: install.sh --update [--yes]" >&2; return 1 ;;
+      --check) check=1 ;;
+      *) echo "usage: install.sh --update [--yes] | scripts/update.sh --check" >&2; return 1 ;;
     esac
   done
+  if [ "$check" -eq 1 ]; then check "$REPO"; return 0; fi
   local sel="$REPO/scripts/selection.sh" tools parts
   tools="$("$sel" tools)"
   parts="$("$sel" parts)"
@@ -89,6 +94,33 @@ main() {
   if grep -qxF all <<<"$tools"; then tools=all; elif [ "$(wc -l <<<"$tools")" -gt 1 ]; then tools="$(grep -vxF shared <<<"$tools")"; fi
   for t in $tools; do "$REPO/install.sh" "$t" "${keep[@]}" || failed=1; done
   return "$failed"
+}
+
+# --check for checkout $1: one line when its branch's upstream has a commit HEAD lacks, or, detached, when the remote has
+# a newer release than VERSION. Never prompts: a remote asking for a password or an unknown host gives no line.
+check() {
+  local g=(git -C "$1") cur branch remote ref sha tag new
+  export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true
+  export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=10"
+  "${g[@]}" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  cur="$(tr -d '[:space:]' <"$1/VERSION")"
+  if branch="$("${g[@]}" symbolic-ref -q --short HEAD)"; then
+    remote="$("${g[@]}" config "branch.$branch.remote")" && ref="$("${g[@]}" config "branch.$branch.merge")" || return 0
+    sha="$("${g[@]}" ls-remote "$remote" "$ref" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+    [ -n "$sha" ] || return 0
+    # Known and already in HEAD: nothing new. Unknown here: not fetched yet, so new.
+    if "${g[@]}" cat-file -e "$sha^{commit}" 2>/dev/null && "${g[@]}" merge-base --is-ancestor "$sha" HEAD; then return 0; fi
+    echo "dotagents: $branch has new commits on $remote (you have $cur): run $1/install.sh --update"
+  else
+    remote="$("${g[@]}" remote | grep -xF origin || "${g[@]}" remote | head -n 1)"
+    [ -n "$remote" ] || return 0
+    tag="$("${g[@]}" ls-remote --tags --refs "$remote" 'v*' 2>/dev/null |
+      sed -n 's|.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$|\1|p' | newest || true)"
+    [ -n "$tag" ] || return 0
+    new="${tag#v}"
+    newer "$new" "$cur" || return 0
+    echo "dotagents $new is out (you have $cur): run $1/install.sh --update"
+  fi
 }
 
 # Prints the newest of the v<x.y.z> tags on stdin.

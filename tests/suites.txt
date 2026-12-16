@@ -18,7 +18,7 @@ guard-merge.test.sh scripts/hooks/* scripts/merge-pr.sh scripts/gh-app-token.sh
 guard-secrets.test.sh scripts/hooks/* scripts/gh-app-token.sh
 allow-task-cleanup.test.sh scripts/hooks/* adapters/claude/hooks/allow-task-cleanup.json adapters/codex/hooks/allow-task-cleanup.json
 merge-json.test.sh scripts/merge-json.sh
-update.test.sh scripts/update.sh scripts/selection.sh install.sh uninstall.sh scripts/parts.sh groups.json *needs.json
+update.test.sh scripts/update.sh scripts/selection.sh scripts/hooks/update-check.sh adapters/claude/hooks/update-check.json adapters/codex/hooks/update-check.json install.sh uninstall.sh scripts/parts.sh groups.json *needs.json
 ui.test.sh scripts/ui.sh install.sh uninstall.sh
 merge-pr.test.sh scripts/merge-pr.sh scripts/gh-app-token.sh
 mcp-servers.test.sh scripts/mcp-servers.sh scripts/merge-json.sh mcp/*
