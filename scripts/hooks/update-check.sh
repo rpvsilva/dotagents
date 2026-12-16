@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tells you at session start when dotagents has an update: Claude Code's and Codex's SessionStart hook, and Pi's through
-# adapters/pi/hooks/update-check.ts. It prints {"systemMessage": "<line>"}, which each shows to you and none gives the
+# Tells you at session start when dotagents has an update: Claude Code's and Codex's SessionStart hook, Pi's through
+# adapters/pi/hooks/update-check.ts and OpenCode's through the TUI plugin adapters/opencode/hooks/update-check/tui.ts. It prints {"systemMessage": "<line>"}, which each shows to you and none gives the
 # model, naming the new release (or, on a branch, the new commits) and `install.sh --update`; when there is none, it
 # prints nothing.
 # It never waits on the network: the line comes from the last check, kept in

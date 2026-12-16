@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Loads OpenCode's dotagents plugins (adapters/opencode/hooks/*.ts) under node with a stub plugin context, in a
+# Loads OpenCode's dotagents plugins (adapters/opencode/hooks/*.ts and the TUI plugins */tui.ts) under node with a stub plugin context, in a
 # throwaway $HOME whose ~/.agents/hooks links the real hook scripts, and fires `execute.before` events at them: which
 # calls they reject, with what reason, the folder the hook judges (the call's workdir, else the session's), and that a
-# hook that cannot run rejects nothing; and that telemetry-save hands the hook each top-level session whose run ends.
+# hook that cannot run rejects nothing; that telemetry-save hands the hook each top-level session whose run ends; and that update-check's TUI plugin
+# shows the hook's line as a toast.
 # Without node 22.6+ (which runs .ts) it is skipped.
 set -euo pipefail
 
@@ -130,6 +131,39 @@ want='{"transcript_path":"'"$SANDBOX"'/data/opencode/opencode.db","session_id":"
 [ "$(jq -c . "$SANDBOX/telemetry.got" 2>/dev/null)" = "$want"$'\n'"$want" ] ||
   fail "telemetry-save: the hook got $(cat "$SANDBOX/telemetry.got" 2>/dev/null), want two of $want"
 rm "$home/.agents/hooks/telemetry-save.sh"
+
+# update-check, a TUI plugin: its setup runs the hook and shows its .systemMessage as an info toast; no line, a failing
+# hook, no hook script or no toast API shows nothing. A stub hook prints what $SANDBOX/update.out holds.
+cat >"$SANDBOX/tui.mjs" <<'EOF2'
+const plugin = (await import(process.argv[2])).default;
+const ui = process.argv[3] === "noui" ? {} : { toast: { show: (t) => console.log(`toast ${t.variant}: ${t.message}`) } };
+plugin.setup({ location: { directory: "/w" }, ui });
+await new Promise((resolve) => setTimeout(resolve, 500));
+EOF2
+rm "$home/.agents/hooks/update-check.sh"
+# shellcheck disable=SC2016 # the stub's $(...) runs in the stub, not here
+printf '#!/usr/bin/env bash\ncat >"%s"\ncat "%s"\nexit "$(cat "%s" 2>/dev/null || echo 0)"\n' \
+  "$SANDBOX/update.got" "$SANDBOX/update.out" "$SANDBOX/update.rc" >"$home/.agents/hooks/update-check.sh"
+chmod +x "$home/.agents/hooks/update-check.sh"
+tui() { HOME="$home" node ${node_args[@]+"${node_args[@]}"} --no-warnings "$SANDBOX/tui.mjs" "$REPO/adapters/opencode/hooks/update-check/tui.ts" "$@"; }
+echo '{"systemMessage":"dotagents 2.1.0 is out (you have 2.0.0): run /r/install.sh --update"}' >"$SANDBOX/update.out"
+out="$(tui)" || fail "update-check: node failed"
+[ "$out" = "toast info: dotagents 2.1.0 is out (you have 2.0.0): run /r/install.sh --update" ] || fail "update-check showed: $out"
+jq -e '.hook_event_name == "SessionStart" and .source == "startup" and .cwd == "/w"' "$SANDBOX/update.got" >/dev/null 2>&1 ||
+  fail "update-check: the hook got $(cat "$SANDBOX/update.got" 2>/dev/null)"
+rm -f "$SANDBOX/update.got"
+out="$(tui noui)" || fail "update-check: node failed with no toast API"
+[ -z "$out" ] && [ ! -e "$SANDBOX/update.got" ] || fail "update-check with no toast API ran the hook or showed: $out"
+: >"$SANDBOX/update.out"
+out="$(tui)" || fail "update-check: node failed with no line"
+[ -z "$out" ] || fail "update-check with no line showed: $out"
+echo '{"systemMessage":"x"}' >"$SANDBOX/update.out"
+echo 1 >"$SANDBOX/update.rc"
+out="$(tui)" || fail "update-check: node failed with a failing hook"
+[ -z "$out" ] || fail "update-check with a failing hook showed: $out"
+rm "$home/.agents/hooks/update-check.sh"
+out="$(tui)" || fail "update-check: node failed with no hook script"
+[ -z "$out" ] || fail "update-check with no hook script showed: $out"
 
 # A hook script that is missing rejects nothing, as in Claude Code.
 rm "$home/.agents/hooks/guard-secrets.sh"

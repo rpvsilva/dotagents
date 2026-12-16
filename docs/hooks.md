@@ -12,7 +12,7 @@ A **hook** runs at a moment like "before a shell command" or "when the session e
 | 🔒 [`guard-secrets`](#-guard-secrets) | Keeps secrets out of the agent's eyes and out of git | Claude Code, Codex, Cursor, Pi, OpenCode |
 | ✅ [`allow-task-cleanup`](#-allow-task-cleanup) | Approves deleting finished branches and worktrees | Claude Code |
 | 📊 [`telemetry-save`](#-telemetry-save) | Saves each session's stats when it ends | Claude Code, Codex, Cursor, Pi, OpenCode |
-| 🔔 [`update-check`](#-update-check) | Tells you when dotagents has an update | Claude Code, Codex, Pi |
+| 🔔 [`update-check`](#-update-check) | Tells you when dotagents has an update | Claude Code, Codex, Pi, OpenCode |
 
 > ⚠️ These are guardrails against mistakes, not a security boundary. You can still run anything yourself.
 
@@ -71,7 +71,7 @@ Cursor's `sessionEnd` hook runs it on the session's agent transcript, passing th
 
 It never waits on the network: it shows the result of the last check, and when that is over a day old it starts a new one in the background (`scripts/update.sh --check`, a `git ls-remote` that never prompts for a password). So a new release shows up in the session after the check that finds it. It never changes the checkout: updating is always `./install.sh --update`.
 
-It comes with the `updates` group; `./uninstall.sh update-check` stops it. Claude Code runs it on a new session (not on resume, `/clear` or compaction), Codex on each session start (trust it with `/hooks`), and Pi's extension on a fresh start (`startup` or `new`, not a resume, fork or reload), showing the line as an info notice ([Pi adapter](../adapters/pi/README.md)). Cursor's session-start hook can only add text for the model, so Cursor has no wiring; OpenCode has none yet.
+It comes with the `updates` group; `./uninstall.sh update-check` stops it. Claude Code runs it on a new session (not on resume, `/clear` or compaction), Codex on each session start (trust it with `/hooks`), and Pi's extension on a fresh start (`startup` or `new`, not a resume, fork or reload), showing the line as an info notice ([Pi adapter](../adapters/pi/README.md)). OpenCode's TUI plugin runs it when the terminal UI starts and shows the line as a toast ([OpenCode adapter](../adapters/opencode/README.md)). Cursor's session-start hook can only add text for the model, so Cursor has no wiring.
 
 ## ➕ Adding a hook
 

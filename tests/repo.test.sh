@@ -343,6 +343,14 @@ for h in adapters/pi/hooks/*.ts adapters/opencode/hooks/*.ts; do
   [ -f "scripts/hooks/$n.sh" ] || fail "$h: no scripts/hooks/$n.sh for it to run"
   grep -qx "const HOOK = \"$n\";" "$h" || fail "$h: does not run its own hook (const HOOK = \"$n\";)"
 done
+# An OpenCode hook whose wiring is a TUI plugin is a folder, adapters/opencode/hooks/<hook>/tui.ts, held to the same.
+for h in adapters/opencode/hooks/*/tui.ts; do
+  [ -f "$h" ] || continue
+  n="${h%/tui.ts}"
+  n="${n##*/}"
+  [ -f "scripts/hooks/$n.sh" ] || fail "$h: no scripts/hooks/$n.sh for it to run"
+  grep -qx "const HOOK = \"$n\";" "$h" || fail "$h: does not run its own hook (const HOOK = \"$n\";)"
+done
 
 # OpenCode's agent wrappers: each one is a subagent (`mode: subagent`) that denies the subagent action, and one whose
 # Claude wrapper disallows Edit denies edit inside the project and allows it only outside (`/*`, its output file). One

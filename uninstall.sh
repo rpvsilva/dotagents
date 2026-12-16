@@ -359,6 +359,7 @@ uninstall_opencode() {
     unmerge "$file" '[]' "$REPO/adapters/opencode/global/agent-identity.json"
   fi
   unlink_parts "$dir/plugins" .ts hook
+  unlink_parts "$dir/plugins" "" hook # a TUI plugin's folder (update-check)
   unlink_parts "$dir/agents" .md agent
   gone mcp || return 0
   [ -s "$file" ] || return 0
