@@ -433,6 +433,7 @@ home="$SANDBOX/ocfull"
 oc="$home/.config/opencode"
 assert_link "$oc/AGENTS.md" "$REPO/global/AGENTS.md"
 for f in "$REPO"/adapters/opencode/hooks/*.ts; do assert_link "$oc/plugins/${f##*/}" "$f"; done
+for f in "$REPO"/adapters/opencode/hooks/*/tui.ts; do f="${f%/tui.ts}"; assert_link "$oc/plugins/${f##*/}" "$f"; done
 for f in "$REPO"/adapters/opencode/agents/*.md; do assert_link "$oc/agents/${f##*/}" "$f"; done
 jq -e --slurpfile s "$REPO/adapters/opencode/global/agent-identity.json" \
   '.model == "a/b" and .permissions == [{"action": "webfetch", "resource": "*", "effect": "deny"}] + $s[0].permissions' \

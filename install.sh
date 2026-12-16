@@ -318,7 +318,7 @@ install_pi() {
 
 # OpenCode 2 reads skills from ~/.agents/skills and ~/.claude/skills itself (a skill in both is listed once). It gets
 # global/AGENTS.md and the agent-identity guardrail (deny rules merged into the `permissions` of opencode.json) with
-# global, a plugin per hook (adapters/opencode/hooks/<hook>.ts), the subagent wrappers in ~/.config/opencode/agents/,
+# global, a plugin per hook (adapters/opencode/hooks/<hook>.ts, or a TUI plugin folder <hook>/tui.ts), the subagent wrappers in ~/.config/opencode/agents/,
 # and the MCP servers in opencode.json's mcp.servers (adapters/opencode/README.md).
 install_opencode() {
   local dir="$HOME/.config/opencode"
@@ -332,6 +332,14 @@ install_opencode() {
       failed=1
   fi
   link_each "$dir/plugins" "$REPO"/adapters/opencode/hooks/*.ts
+  # A hook whose wiring is a TUI plugin (it shows a toast) is a folder, adapters/opencode/hooks/<hook>/tui.ts: the
+  # folder is linked, as OpenCode finds a TUI plugin by its folder.
+  local d
+  for d in "$REPO"/adapters/opencode/hooks/*/; do
+    [ -f "${d}tui.ts" ] || continue
+    d="${d%/}"
+    if has "${d##*/}"; then link "$d" "$dir/plugins/${d##*/}"; fi
+  done
   link_each "$dir/agents" "$REPO"/adapters/opencode/agents/*.md
 }
 
