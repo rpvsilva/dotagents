@@ -5,6 +5,8 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SANDBOX="$(mktemp -d)"
 trap 'rm -rf "$SANDBOX"' EXIT
+# install.sh saves the selection under ${XDG_CONFIG_HOME:-$HOME/.config}: unset, it lands in each throwaway $HOME.
+unset XDG_CONFIG_HOME
 fails=0
 
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }

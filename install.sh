@@ -2,8 +2,12 @@
 # Symlink this repo into each AI tool's config folders.
 # Usage: ./install.sh [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...]   (default: all tools, every group but personal)
 #        ./install.sh --version   (this checkout's release, from VERSION; see docs/releases.md)
+#        ./install.sh --update [--yes]   (moves this checkout to the latest release, or pulls its branch, then installs
+#                                          the saved selection again: scripts/update.sh)
 # Words come in any order: a tool word picks the tools, every other word a group or part (scripts/parts.sh list,
 # groups.json). A selection installs those parts, core and every part they require, and nothing else; installs add up.
+# The tool word and the groups and parts named, or every group a bare run installs, are added to the saved selection
+# (scripts/selection.sh) that --update installs again.
 # Existing real files are moved to ~/.dotagents-backup/<timestamp>/ before linking.
 # Config files other tools also write to get snippets merged in instead (scripts/merge-json.sh).
 # MCP servers come from mcp/servers.json, secrets from ~/.config/dotagents/mcp.env (scripts/mcp-servers.sh).
@@ -11,7 +15,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-usage() { echo "usage: $0 [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...] | --version"; exit 1; }
+usage() { echo "usage: $0 [all|shared|claude|codex|cursor|pi|opencode] [<group>|<part>...] | --version | --update [--yes]"; exit 1; }
 
 # The release this checkout is: VERSION, plus +<short sha> when HEAD is not that release's tag v<VERSION> (commits past
 # it, or no release yet: 0.0.0). A copy without git, such as a release's source archive, prints VERSION alone.
@@ -24,6 +28,10 @@ if [ "${1:-}" = --version ]; then
   fi
   echo "dotagents $version"
   exit 0
+fi
+if [ "${1:-}" = --update ]; then
+  shift
+  exec "$REPO/scripts/update.sh" "$@"
 fi
 
 # One tool word at most: a second would silently win over the first.
@@ -76,6 +84,7 @@ selected=""
 if [ ${#words[@]} -gt 0 ]; then
   selected="$(PARTS_REPO="$REPO" "$REPO/scripts/parts.sh" closure "${words[@]}")" || usage
 fi
+"$REPO/scripts/selection.sh" add "$target" ${words[@]+"${words[@]}"}
 
 # True when part $1 is to be installed.
 has() {

@@ -6,9 +6,9 @@ shellcheck *.sh scripts/shellcheck-version scripts/shellcheck-image
 actionlint .github/workflows/*
 repo.test.sh *
 python.test.sh *.py evals/* docs/evals.md adapters/claude/telemetry/* skills/telemetry/* scripts/hooks/secret-patterns.txt install.sh scripts/parts.sh scripts/capped skills/configure/* skills/build-epic/needs.json skills/build-epic/plan_check.py scripts/settings.sh skills/_shared/settings.json skills/build-epic/settings.json tests/affected.sh skills/_shared/protocol/schemas/*
-install.test.sh install.sh scripts/ui.sh remote/gum.txt adapters/* global/* mcp/* skills/* scripts/hooks/* scripts/merge-json.sh scripts/claude-plugins.sh scripts/codex-plugins.sh scripts/mcp-servers.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/parts.sh groups.json *needs.json
+install.test.sh install.sh scripts/selection.sh scripts/ui.sh remote/gum.txt adapters/* global/* mcp/* skills/* scripts/hooks/* scripts/merge-json.sh scripts/claude-plugins.sh scripts/codex-plugins.sh scripts/mcp-servers.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/parts.sh groups.json *needs.json
 install-groups.test.sh install.sh scripts/parts.sh groups.json *needs.json adapters/* global/* mcp/* remote/* skills/* scripts/hooks/* scripts/merge-json.sh scripts/remote-* scripts/capped scripts/settings.sh
-uninstall.test.sh uninstall.sh scripts/ui.sh install.sh adapters/* global/* mcp/* skills/* scripts/hooks/* scripts/merge-json.sh scripts/claude-plugins.sh scripts/codex-plugins.sh scripts/mcp-servers.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/parts.sh groups.json *needs.json
+uninstall.test.sh uninstall.sh scripts/selection.sh scripts/ui.sh install.sh adapters/* global/* mcp/* skills/* scripts/hooks/* scripts/merge-json.sh scripts/claude-plugins.sh scripts/codex-plugins.sh scripts/mcp-servers.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/parts.sh groups.json *needs.json
 affected.test.sh tests/python.test.sh
 claude-plugins.test.sh scripts/claude-plugins.sh adapters/claude/plugins.txt
 codex-plugins.test.sh scripts/codex-plugins.sh adapters/claude/plugins.txt
@@ -18,6 +18,7 @@ guard-merge.test.sh scripts/hooks/* scripts/merge-pr.sh scripts/gh-app-token.sh
 guard-secrets.test.sh scripts/hooks/* scripts/gh-app-token.sh
 allow-task-cleanup.test.sh scripts/hooks/* adapters/claude/hooks/allow-task-cleanup.json adapters/codex/hooks/allow-task-cleanup.json
 merge-json.test.sh scripts/merge-json.sh
+update.test.sh scripts/update.sh scripts/selection.sh install.sh uninstall.sh scripts/parts.sh groups.json *needs.json
 ui.test.sh scripts/ui.sh install.sh uninstall.sh
 merge-pr.test.sh scripts/merge-pr.sh scripts/gh-app-token.sh
 mcp-servers.test.sh scripts/mcp-servers.sh scripts/merge-json.sh mcp/*
