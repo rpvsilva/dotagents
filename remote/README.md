@@ -73,6 +73,8 @@ The `remote.backend` Setting names the backend; unset, remote runs are off and s
 | `check` | Names, one line each, what this backend needs and is missing; fails when anything is. Used by `remote-agent check`. |
 | `ping` | Probes the backend in a few seconds (cluster: `kubectl version --request-timeout=5s`; docker: `docker info`; SSH: a login with `ConnectTimeout=5`, then `docker info` on the host in container mode); on failure prints the error on one line and fails. Used by `remote-agent ready`. |
 
+The `docker` backend (and `ssh` in container mode, which runs it on the host) has two more, for `remote-agent image`: `digest` prints the image's registry digests on the host (nothing when it is not there), and `pull` pulls it.
+
 Shared helpers for backends live in `scripts/remote-backends/lib.sh`, which is not a backend.
 
 ### `cluster` (default)
@@ -172,6 +174,13 @@ On the cluster: internet egress only: the model API (or your gateway) and packag
 - **Idle**: the container runs `sleep infinity` under `tini` until a run execs in; removing it stops it at once.
 
 `.github/workflows/runner-image.yml` builds it on `main` only, never on a PR: on a push that changes it, it runs a smoke test (each tool answers, as user `node`) and publishes `ghcr.io/rpvsilva/agent-runner:main` and a dated tag, for `linux/amd64` and `linux/arm64`. Each release also publishes it as `<version>`, `<major>.<minor>`, `<major>` and `latest`, built once from the release's tag: pin one to match a release you installed ([docs/releases.md](../docs/releases.md#runner-image-tags)). Every Monday it rebuilds without cache on the same pins, for Debian's security fixes. The package is public, so anyone can `docker pull` it without logging in. Renovate (`renovate.json`) opens one PR a week bumping the pins: the node base image's digest and Claude Code, each at least 3 days old.
+
+A pulled image stays as it is: a run never pulls a newer build of its tag. `remote-agent image` (and `./install.sh --update`, which runs it last, also when dotagents is already up to date) offers the newer one, for the default image only, on `docker` and `ssh` in container mode:
+
+- `remote.image` pinned to a release older than your dotagents (`agent-runner:2.0.0` under 2.1.0): it asks to move `remote.image` to your version's tag.
+- Any other tag (`main`, `latest`, `2`): it compares the image's digest on the host with the registry's, asked anonymously, and when they differ asks to pull it. An image not pulled yet is left for the next run.
+
+It asks on a terminal; `--yes` answers yes; elsewhere it prints the command to run and changes nothing. An image of your own, the images in `remote.images` (built on the default: rebuild them), `REMOTE_IMAGE` set in the environment and the `cluster` backend (its SandboxTemplate picks the image) are left alone, with one line saying so.
 
 To build your own: `docker build -t agent-runner:dev remote/runner`, then `~/.agents/bin/settings set remote image agent-runner:dev --machine`.
 

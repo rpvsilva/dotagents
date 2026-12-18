@@ -10,7 +10,8 @@
 # Writes a stub `docker` into <bin> keeping its state in <state>: run -d, exec [-i], rm -f, and for `remote-agent
 # check` info, image inspect and pull. The daemon is down with <state>/daemon-down; its architecture is
 # <state>/daemon-arch (x86_64), its memory in bytes <state>/daemon-mem (16 GiB) and CPUs <state>/daemon-cpus (8). Images are present, of architecture <state>/image-arch (amd64), except with
-# <state>/image-missing, which a pull removes unless <state>/no-pull exists. With <state>/corrupt present, exec
+# <state>/image-missing, which a pull removes unless <state>/no-pull exists. `image inspect` with a RepoDigests format
+# prints <image repo>@<state>/image-digest (sha256:0000), which a pull sets to <state>/pull-digest when present. With <state>/corrupt present, exec
 # changes out/ping before a command that writes a tar, so what comes back differs from what went in. With
 # <state>/padding present, such a command's tar is followed, a moment later, by 200 KB of zeros: the remote tar's
 # trailing padding arriving after the reading tar (GNU or bsdtar) stopped at the end-of-archive marker.
@@ -88,11 +89,15 @@ case "$op" in
   image)
     [ "$1" = inspect ] || { echo "stub docker: unexpected image $1" >&2; exit 1; }
     [ ! -e "$state/image-missing" ] || { echo "Error: No such image: ${*: -1}" >&2; exit 1; }
-    cat "$state/image-arch" 2>/dev/null || echo amd64
+    case "$*" in
+      *RepoDigests*) echo "${*: -1}" | sed "s/:[^:/]*\$/@$(cat "$state/image-digest" 2>/dev/null || echo sha256:0000)/" ;;
+      *) cat "$state/image-arch" 2>/dev/null || echo amd64 ;;
+    esac
     ;;
   pull)
     [ ! -e "$state/no-pull" ] || { echo "Error response from daemon: denied" >&2; exit 1; }
     rm -f "$state/image-missing"
+    [ ! -e "$state/pull-digest" ] || cp "$state/pull-digest" "$state/image-digest"
     ;;
   rm)
     [ "${1:-}" != -f ] || shift

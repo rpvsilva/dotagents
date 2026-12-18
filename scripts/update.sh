@@ -11,6 +11,9 @@
 #     unless --yes is given.
 #   - Then it runs the updated install.sh once per saved tool word with the saved groups and parts
 #     (scripts/selection.sh), dropping and naming any the new version no longer has.
+#   - Last, with remote-agent installed, it offers a newer runner image (scripts/remote-agent-image.sh: pull the
+#     default image's new build, or move remote.image off an older release's tag), asking first; --yes answers yes.
+#     It runs when dotagents is already up to date too, since the image is rebuilt weekly.
 # It refuses a checkout with uncommitted changes to tracked files, a branch without an upstream or one that has
 # diverged from it, and a home with no saved selection. Already up to date: says so and installs nothing.
 # Everything runs inside main, which bash reads whole before it starts, so moving the checkout under it is safe.
@@ -50,7 +53,8 @@ main() {
     "${g[@]}" fetch --quiet "$("${g[@]}" config "branch.$branch.remote")"
     if [ "$("${g[@]}" rev-list --count "HEAD..$up")" -eq 0 ]; then
       echo "dotagents is up to date ($branch at $up, version $cur)"
-      return 0
+      runner_image "$REPO" "$yes"
+      return
     fi
     "${g[@]}" merge-base --is-ancestor HEAD "$up" ||
       { echo "branch $branch has diverged from $up: merge or rebase it yourself, then update" >&2; return 1; }
@@ -69,7 +73,8 @@ main() {
     new="${tag#v}"
     if ! newer "$new" "$cur"; then
       echo "dotagents is up to date (version $cur; the latest release is $new)"
-      return 0
+      runner_image "$REPO" "$yes"
+      return
     fi
     if [ "$("${g[@]}" rev-parse --is-shallow-repository)" = true ]; then
       "${g[@]}" fetch --quiet --depth 1 "$remote" tag "$tag"
@@ -93,7 +98,16 @@ main() {
   # `all` covers every tool, and any tool covers `shared`.
   if grep -qxF all <<<"$tools"; then tools=all; elif [ "$(wc -l <<<"$tools")" -gt 1 ]; then tools="$(grep -vxF shared <<<"$tools")"; fi
   for t in $tools; do "$REPO/install.sh" "$t" "${keep[@]}" || failed=1; done
+  runner_image "$REPO" "$yes" || failed=1
   return "$failed"
+}
+
+# Checkout $1's runner image step, when remote-agent is installed; $2 = 1 answers yes to its questions.
+runner_image() {
+  [ -e "$HOME/.agents/bin/remote-agent" ] || return 0
+  local flags=()
+  [ "$2" -eq 0 ] || flags=(--yes)
+  "$1/scripts/remote-agent-image.sh" ${flags[@]+"${flags[@]}"}
 }
 
 # --check for checkout $1: one line when its branch's upstream has a commit HEAD lacks, or, detached, when the remote has

@@ -27,6 +27,7 @@ remote-backends.test.sh scripts/remote-* scripts/capped scripts/settings.sh remo
 remote-smoke.test.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/remote-backends/* scripts/hooks/lib.sh scripts/hooks/secret-patterns.txt
 remote-agent-setup.test.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/remote-backends/*
 remote-agent-check.test.sh scripts/remote-* scripts/capped scripts/settings.sh remote/settings.json scripts/remote-backends/* scripts/hooks/lib.sh scripts/hooks/secret-patterns.txt tests/lib/*
+remote-agent-image.test.sh scripts/remote-* scripts/settings.sh remote/settings.json scripts/remote-backends/* scripts/hooks/lib.sh VERSION tests/lib/*
 parallel.test.sh tests/parallel.sh
 capped.test.sh scripts/capped
 launcher.test.sh adapters/claude/build-epic/*
