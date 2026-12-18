@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/rpvsilva/dotagents/compare/v2.1.0...v2.2.0) (2026-12-18)
+
+
+### Features
+
+* **remote:** offer a newer runner image on install.sh --update ([#651](https://github.com/rpvsilva/dotagents/issues/651)) ([9bc1841](https://github.com/rpvsilva/dotagents/commit/9bc184113ce298073b7e0b3c830dcf8675969a7b))
+
 ## [2.1.0](https://github.com/rpvsilva/dotagents/compare/v2.0.0...v2.1.0) (2026-12-16)
 
 
