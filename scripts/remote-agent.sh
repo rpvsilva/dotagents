@@ -17,6 +17,8 @@
 # .agents pieces and .claude.json) in place of $HOME's; Settings, the token and the backend's client stay the real ones.
 #        remote-agent setup   (asks for the backend, its Settings, the harness and its credential: remote-agent-setup.sh)
 #        remote-agent check   (checks the backend's needs, then a dry run with no model call: remote-agent-check.sh)
+#        remote-agent image [--yes]   (offers a newer default runner image, or moves remote.image off an older
+#                                      release's: remote-agent-image.sh; install.sh --update runs it)
 #        remote-agent resume <run> [worktree]   (places a run's kept session for /resume in the worktree: see below)
 #        remote-agent result <name|run> [dir]   (prints the result.json of run <run>, or of the newest run named
 #                                                <name> by --name, of the repo at dir, default the current one; one
@@ -184,6 +186,7 @@ resume() {
 case "${1:-}" in
   setup) shift; exec "$REPO/scripts/remote-agent-setup.sh" "$@" ;;
   check) shift; exec "$REPO/scripts/remote-agent-check.sh" "$@" ;;
+  image) shift; exec "$REPO/scripts/remote-agent-image.sh" "$@" ;;
   resume) shift; resume "$@"; exit 0 ;;
   result) shift; result "$@"; exit 0 ;;
   prune) shift; exec "$REPO/scripts/remote-agent-prune.sh" "$@" ;;
@@ -234,7 +237,7 @@ fi
 usage_text() {
   cat <<'EOF'
 usage: remote-agent [--attach PATH]... [--name NAME] [--agent AGENT] [--home DIR] [--model NAME] [--] <brief | @brief-file | -> [worktree]
-       remote-agent setup | check | ready [dir] | resume <run> [worktree] | result <name|run> [dir]
+       remote-agent setup | check | image [--yes] | ready [dir] | resume <run> [worktree] | result <name|run> [dir]
        remote-agent prune --older-than <Nd|Nh> [--dry-run] [dir]
 Runs one subagent task on the remote backend and applies its patch to the worktree, uncommitted. - reads the brief
 from stdin. --agent runs the model the agent's wrapper for the harness (remote.harness) sets, as a local run does.

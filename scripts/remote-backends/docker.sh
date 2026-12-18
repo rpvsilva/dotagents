@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Docker backend for scripts/remote-agent.sh: a fresh container of the runner image on this machine per run,
 # driven with `docker exec`. Only Docker and the image are needed.
-# Usage: docker.sh acquire <run> | put <run> <container> <dir> | run <run> <container> <argv>... | get <run> <container> <dir> | release <run> | check | ping
+# Usage: docker.sh acquire <run> | put <run> <container> <dir> | run <run> <container> <argv>... | get <run> <container> <dir> | release <run> | check | ping | digest | pull
 # acquire starts container <run> and prints its name; its command is `sleep <REMOTE_HOURS*3600>` under --rm, so it
 # removes itself after REMOTE_HOURS if release never comes. The container gets the run's share of the host, as
 # --memory (with --memory-swap the same: no swap past it) and --cpus: REMOTE_SANDBOX_MB and REMOTE_SANDBOX_CPUS, else
@@ -17,6 +17,8 @@
 # image's architecture differs from the machine's (it would run emulated).
 # ping runs `docker info` (`remote-agent ready`): exit 0 when the daemon answers, else one line on stdout with its error
 # and exit 1.
+# digest prints the image's registry digests on the host (sha256:..., one a line), nothing when it is not there;
+# pull pulls it, Docker's progress on stderr (`remote-agent image`, scripts/remote-agent-image.sh).
 # Settings: REMOTE_IMAGE (the runner image, required; the `image` Setting supplies its default), REMOTE_PLATFORM
 # (passed as --platform when set; otherwise Docker picks the native architecture), REMOTE_HOURS (2), REMOTE_KEEP,
 # REMOTE_SANDBOX_MB, REMOTE_SANDBOX_CPUS, REMOTE_MAX_SANDBOXES.
@@ -90,7 +92,7 @@ untar='tar -x --no-same-owner --warning=no-unknown-keyword -f -'
 
 op="${1:-}"
 case "$op" in
-  acquire|check|ping)
+  acquire|check|ping|digest|pull)
     if [ -z "$image" ]; then
       problem="REMOTE_IMAGE not set: the runner image (remote.image; \`remote-agent setup\`)"
       if [ "$op" = acquire ]; then say "$problem"; else echo "$problem"; fi
@@ -169,8 +171,19 @@ case "$op" in
       exit 1
     fi
     ;;
+  digest)
+    # shellcheck disable=SC2016 # a Go template for docker
+    { dk image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" </dev/null 2>/dev/null || true; } |
+      sed -n 's/^[^@]*@\(sha256:[0-9a-f]*\)$/\1/p'
+    ;;
+  pull)
+    args=(pull)
+    [ -z "${REMOTE_PLATFORM:-}" ] || args+=(--platform "$REMOTE_PLATFORM")
+    say "pulling $image$where"
+    dk "${args[@]}" "$image" </dev/null >&2
+    ;;
   *)
-    echo "usage: docker.sh acquire|put|run|get|release|check|ping <run> [<container> ...]" >&2
+    echo "usage: docker.sh acquire|put|run|get|release|check|ping|digest|pull <run> [<container> ...]" >&2
     exit 1
     ;;
 esac
