@@ -245,8 +245,9 @@ def start(args):
             "schema": SCHEMA, "skill": args.skill, "repo": repo_of(cwd), "cwd": cwd, "tool": tool,
             "phase": "open", "stretches": [], "remote": {}, "spent_usd": 0, "estimated": False, "unpriced": [],
             "measured": None, "stale": None, "warnings": [], "stops": []}
+        measuring = bool(record["stretches"]) and record.get("enforced") is True
         record.update(tool=tool, budget_usd=budget, warn_at=warn, source=source, enforced=True, why=None)
-        why, where = None, ""
+        why, where, stale = None, "", None
         if tool == "cursor":
             why = "cursor reports no tokens"
         elif not SPEND.is_file():
@@ -255,7 +256,10 @@ def start(args):
             try:
                 report = session_now(tool, cwd, args.skill)
             except Stop as error:
-                why = f"this session can't be read: {error}"
+                if measuring:  # the run was being measured: keep its state and say so, as a check does
+                    stale = f"this session can't be read: {error}"
+                else:
+                    why = f"this session can't be read: {error}"
             else:
                 session = report.get("sessionId")
                 last = record["stretches"][-1] if record["stretches"] else None
@@ -274,7 +278,13 @@ def start(args):
                     where = f"from {begun}"
         if why:
             record.update(enforced=False, why=why)
+        elif stale:
+            record["stale"] = stale
         write_json(run / "budget.json", record)
+    if stale:
+        point(cwd, record["stretches"][-1]["session"], str(run))
+        print(f"OK budget ${money(budget)} ({source}) stale: {stale}")
+        return 0
     if why:
         print(f"OK budget ${money(budget)} can't be enforced: {why}, so the run goes on without it")
         return 0
@@ -298,7 +308,8 @@ def check(args):
             return 0
         reason = None
         try:
-            switch(record)
+            if switch(record):
+                write_json(path, record)
             found = spend_json([str(path)])
         except Stop as error:
             reason = str(error)
@@ -323,18 +334,20 @@ def check(args):
 
 
 def switch(record):
-    """When this session is another one of the same tool, closes the last stretch and opens one for it."""
+    """When this session is another one of the same tool, closes the last stretch and opens one for it; True when
+    the record changed."""
     var = IDENTITY_VAR.get(record["tool"])
     if not var or not os.environ.get(var):
-        return
+        return False
     report = session_now(record["tool"], record.get("cwd") or os.getcwd(), record["skill"])
     session = report.get("sessionId")
     stretches = record["stretches"]
     if not session or (stretches and stretches[-1]["session"] == session and not stretches[-1].get("to")):
-        return
+        return False
     if stretches and not stretches[-1].get("to"):
         stretches[-1]["to"] = now()
     stretches.append({"session": session, "from": stretch_from(report, stretches, session), "to": None})
+    return True
 
 
 def main():

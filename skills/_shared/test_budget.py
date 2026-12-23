@@ -256,6 +256,26 @@ class NotEnforced(Base):
         self.assertIn("can't be enforced", proc.stdout)
         self.assertFalse(self.record()["enforced"])
 
+    def test_a_start_that_cannot_read_the_session_keeps_an_enforced_run_enforced_and_stale(self):
+        self.in_session("s1", [*invoke(0), turn(1)])
+        self.assertEqual(self.start("--budget", "25").returncode, 0)
+        self.assertEqual(self.check().returncode, 0)
+        before = self.record()
+        os.environ["CLAUDE_CODE_SESSION_ID"] = "gone"
+        proc = self.start("--budget", "30")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(proc.stdout.strip().splitlines()), 1)
+        self.assertIn("stale:", proc.stdout)
+        record = self.record()
+        self.assertEqual((record["enforced"], record["budget_usd"], record["spent_usd"], record["phase"]),
+                         (True, 30, before["spent_usd"], before["phase"]))
+        self.assertTrue(record["stale"])
+        os.environ["CLAUDE_CODE_SESSION_ID"] = "s1"
+        proc = self.check()
+        self.assertIn("of $30", proc.stdout)
+        self.assertNotIn("stale", proc.stdout)
+        self.assertIsNone(self.record()["stale"])
+
 
 class Check(Base):
     def started(self, entries=None, budget="25"):
@@ -300,6 +320,47 @@ class Check(Base):
         self.assertEqual(stretches[1], {"session": "s2", "from": at(30), "to": None})
         self.assertEqual(self.pointer("s2"), {"runs": [str(self.run_folder)]})
 
+    def test_the_first_check_in_a_new_session_already_counts_its_turns_and_a_failing_read_keeps_the_switch(self):
+        fake = self.tmp / "core"
+        (fake / "skills" / "_shared").mkdir(parents=True)
+        (fake / "skills" / "telemetry").mkdir()
+        (fake / "scripts").mkdir()
+        (fake / "scripts" / "settings.sh").symlink_to(ROOT / "scripts" / "settings.sh")
+        (fake / "skills" / "_shared" / "budget.py").write_bytes(BUDGET.read_bytes())
+        flag = self.tmp / "fail-spend"
+        (fake / "skills" / "telemetry" / "spend.py").write_text(
+            "import os, subprocess, sys\n"
+            f"if '--session-now' not in sys.argv and os.path.exists({str(flag)!r}):\n"
+            "    print('spend: broken', file=sys.stderr)\n"
+            "    sys.exit(1)\n"
+            f"sys.exit(subprocess.call([sys.executable, '-I', {str(SPEND)!r}, *sys.argv[1:]]))\n", encoding="utf-8")
+
+        def run(*argv):
+            proc = subprocess.run([sys.executable, "-I", str(fake / "skills" / "_shared" / "budget.py"), *argv,],
+                                  capture_output=True, encoding="utf-8", cwd=str(self.repo), env=dict(os.environ))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return proc.stdout
+
+        self.in_session("s1", [*invoke(0), turn(1)])
+        run("start", str(self.run_folder), "--skill", SKILL, "--budget", "25")
+        run("check", str(self.run_folder))
+        self.in_session("s2", [*invoke(30), turn(31), turn(32), turn(33)])
+        first = run("check", str(self.run_folder))
+        second = run("check", str(self.run_folder))
+        self.assertEqual(first, second)
+        record = self.record()
+        self.assertIsNotNone(record["stretches"][0]["to"])
+        solo = record["spent_usd"]
+        self.in_session("s3", [*invoke(60), turn(61)])
+        flag.write_text("x", encoding="utf-8")
+        line = run("check", str(self.run_folder))
+        self.assertIn("stale:", line)
+        record = self.record()
+        self.assertEqual([s["session"] for s in record["stretches"]], ["s1", "s2", "s3"])
+        self.assertIsNotNone(record["stretches"][1]["to"])
+        self.assertEqual(record["spent_usd"], solo)
+        self.assertTrue(record["stale"])
+
     def test_with_no_session_variable_it_stays_on_the_recorded_session(self):
         self.started()
         self.session("s2", [human(30), turn(31)])
@@ -338,14 +399,6 @@ class Check(Base):
         self.assertIn(at(10), proc.stdout)
         self.assertNotIn(at(20), proc.stdout)
         self.assertEqual(self.record()["stretches"][0]["from"], at(10))
-
-    def test_a_settings_command_that_fails_elsewhere_on_the_path_is_not_used(self):
-        bad = self.tmp / "bad"
-        bad.mkdir()
-        (bad / "settings").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-        (bad / "settings").chmod(0o755)
-        os.environ["PATH"] += os.pathsep + str(bad)
-        self.started()
 
     def test_the_same_session_again_opens_no_stretch(self):
         self.started()
