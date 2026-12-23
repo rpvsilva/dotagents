@@ -557,6 +557,21 @@ export function headerRow(g: Graph, now: number): Row {
   return row
 }
 
+/**
+ * The run's own total, from its budget record: `run $12.35 of $25.00 (49%)`, with `estimate` when the record flags it and
+ * the phase when the run is over (`stopped`, `done`). Null with no record or no figure yet.
+ */
+export function budgetRow(g: Graph): Row | null {
+  const b = g.budget
+  if (!b || b.usd === null) return null
+  const over = b.phase === 'stopped' || b.phase === 'done'
+  const text = `run ${fmtUsd(b.usd)} of ${fmtUsd(b.budget)} (${Math.round((b.usd / b.budget) * 100)}%)`
+  const row: Row = [{ text, ...(over ? { dim: true } : {}) }]
+  if (b.estimated) row.push({ text: ' estimate', dim: true })
+  if (over) row.push({ text: ` · ${b.phase}`, dim: true })
+  return row
+}
+
 /** The needs-you strip: at most two, then `+N more`; a quiet line when there is nothing. */
 export function needsRow(g: Graph, now: number): Row {
   const need = needsYou(g, now)

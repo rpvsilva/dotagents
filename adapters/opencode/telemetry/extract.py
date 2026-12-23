@@ -211,11 +211,13 @@ def main():
     parser.add_argument("--cwd", default=Path.cwd(), help="project directory (default: here)")
     parser.add_argument("--whole", action="store_true",
                         help="measure the whole session; earlier telemetry reports become ordinary spans")
+    claude.add_live_options(parser)
     args = parser.parse_args()
     conn = connect(args.db or default_db())
     root = find_session(conn, args.session, Path(args.cwd).resolve())
     entries, pool, versions = load_run(conn, root)
-    run = claude.measure_run(entries, pool, args, "opencode", root, lambda _: versions)
+    run = (claude.live_report(args, entries, pool, root)
+           or claude.measure_run(entries, pool, args, "opencode", root, lambda _: versions))
     json.dump(run, sys.stdout, indent=2)
 
 

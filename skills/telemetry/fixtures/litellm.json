@@ -13,10 +13,28 @@
     "cache_creation_input_token_cost": 3.75e-06,
     "cache_creation_input_token_cost_above_1hr": 6e-06
   },
-  "model-c": {
+  "claude-c": {
     "input_cost_per_token": 1e-06,
     "output_cost_per_token": 5e-06,
     "cache_read_input_token_cost": 1e-07,
     "cache_creation_input_token_cost": 1.25e-06
+  },
+  "gpt-d": {
+    "input_cost_per_token": 2.5e-06,
+    "output_cost_per_token": 1e-05,
+    "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-no-input": {
+    "output_cost_per_token": 1e-05,
+    "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-no-read": {
+    "input_cost_per_token": 2.5e-06,
+    "output_cost_per_token": 1e-05
+  },
+  "claude-no-5m": {
+    "input_cost_per_token": 1e-06,
+    "output_cost_per_token": 5e-06,
+    "cache_read_input_token_cost": 1e-07
   }
 }

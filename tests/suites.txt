@@ -12,7 +12,7 @@ uninstall.test.sh uninstall.sh scripts/selection.sh scripts/ui.sh install.sh ada
 affected.test.sh tests/python.test.sh
 claude-plugins.test.sh scripts/claude-plugins.sh adapters/claude/plugins.txt
 codex-plugins.test.sh scripts/codex-plugins.sh adapters/claude/plugins.txt
-mod.test.sh adapters/claude/mods/*
+mod.test.sh adapters/claude/mods/* skills/telemetry/pricing.json skills/telemetry/fixtures/*
 gh-app-token.test.sh scripts/gh-app-token.sh
 guard-merge.test.sh scripts/hooks/* scripts/merge-pr.sh scripts/gh-app-token.sh
 guard-secrets.test.sh scripts/hooks/* scripts/gh-app-token.sh

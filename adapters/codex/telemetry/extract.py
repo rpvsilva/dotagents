@@ -8,6 +8,8 @@ the Claude log's shapes, then measured by the Claude extractor's own code:
 - what the human typed is an `event_msg` `user_message` (legacy history) or an `item_completed` whose item is a
   `UserMessage` (paginated history, which writes no user_message); with neither, a `response_item` user message that is
   not injected context (text starting `<` or `# AGENTS.md`);
+- for --spend and --now only, a user message starting `<skill>` then `<name>` (the instructions Codex injects for a
+  skill the user named) is a typed command;
 - a tool call is a `response_item` `function_call`, `custom_tool_call` or `local_shell_call`, with Claude's names:
   exec_command, shell and local_shell_call Bash, apply_patch Edit (on the first file its patch names), spawn_agent
   Agent; a shell command naming `.../skills/<name>/SKILL.md` is the model starting that skill (Claude's Skill tool);
@@ -45,6 +47,7 @@ INJECTED = ("<", "# AGENTS.md")
 SCRIPT_CALL = re.compile(r"\btools\.([A-Za-z_][A-Za-z0-9_]*)\(\s*")
 SCRIPT_KEY = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*:\s*")
 FAILED = ("Script failed", "Script error")
+TYPED_SKILL = re.compile(r"\s*<skill>\s*<name>([^<\n]+)</name>")
 
 
 def payload(line):
@@ -184,8 +187,9 @@ def human_text(item):
                      if isinstance(c, dict) and isinstance(c.get("text"), str))
 
 
-def convert(lines):
-    """Codex rollout lines as Claude log entries (see the module docstring); other lines are left out."""
+def convert(lines, typed_skills=False):
+    """Codex rollout lines as Claude log entries (see the module docstring); other lines are left out. With
+    typed_skills, the instructions Codex injects for a skill the user named are a typed command."""
     records = any(line.get("type") == "token_usage_record" for line in lines)
     prompts = any(line.get("type") == "event_msg" and (
         payload(line).get("type") == "user_message"
@@ -226,8 +230,16 @@ def convert(lines):
         elif kind == "token_usage_record" and isinstance(item.get("usage"), dict):
             close(stamp, item["usage"], item.get("model") if isinstance(item.get("model"), str) else model)
         elif kind == "response_item":
-            if item.get("type") == "message" and item.get("role") == "user" and not prompts:
+            text = ""
+            if item.get("type") == "message" and item.get("role") == "user":
                 text = "\n".join(c.get("text", "") for c in item.get("content") or [] if isinstance(c, dict))
+            named = TYPED_SKILL.match(text) if typed_skills else None
+            if named:
+                out.append({"type": "user", "timestamp": stamp,
+                            "message": {"content": f"<command-name>/{named.group(1)}</command-name>"}})
+                out.append({"type": "user", "timestamp": stamp, "message": {"content": [
+                    {"type": "text", "text": f"{claude.LOADED} {named.group(1)}"}]}})
+            elif item.get("type") == "message" and item.get("role") == "user" and not prompts:
                 if text and not text.lstrip().startswith(INJECTED):
                     out.append({"type": "user", "timestamp": stamp, "message": {"content": text}})
             elif item.get("type") in ("function_call_output", "custom_tool_call_output") and item.get("call_id"):
@@ -339,11 +351,16 @@ def load_subagents(session, lines):
 
 
 def find_session(ref, cwd):
-    """A rollout path from a path or thread id; with no ref, the newest rollout whose session_meta cwd is cwd."""
+    """A rollout path from a path or thread id; with no ref, the rollout of the thread Codex is running
+    (CODEX_THREAD_ID), else the newest rollout whose session_meta cwd is cwd."""
     if ref and Path(ref).is_file():
         return Path(ref)
     if ref:
         return next(SESSIONS.glob(f"**/rollout-*{ref}.jsonl"), SESSIONS / f"{ref}.jsonl")
+    thread = os.environ.get("CODEX_THREAD_ID")
+    running = next(SESSIONS.glob(f"**/rollout-*{thread}.jsonl"), None) if thread else None
+    if running:
+        return running
     rollouts = sorted(SESSIONS.glob("**/rollout-*.jsonl"), key=lambda p: p.stat().st_mtime) if SESSIONS.is_dir() else []
     here = [p for p in rollouts if payload(first_line(p)).get("cwd") == str(cwd) and not parent_of(payload(first_line(p)))]
     if not here:
@@ -364,11 +381,14 @@ def main():
     parser.add_argument("--cwd", default=Path.cwd(), help="project directory (default: here)")
     parser.add_argument("--whole", action="store_true",
                         help="measure the whole session; earlier telemetry reports become ordinary spans")
+    claude.add_live_options(parser)
     args = parser.parse_args()
     args.session = find_session(args.session, Path(args.cwd).resolve())
     lines = claude.load(args.session)
-    run = claude.measure_run(convert(lines), load_subagents(args.session, lines), args, "codex",
-                             thread_id(args.session, lines), lambda _: versions(lines))
+    entries = convert(lines, typed_skills=args.spend or args.now)
+    pool, session_id = load_subagents(args.session, lines), thread_id(args.session, lines)
+    run = (claude.live_report(args, entries, pool, session_id)
+           or claude.measure_run(entries, pool, args, "codex", session_id, lambda _: versions(lines)))
     json.dump(run, sys.stdout, indent=2)
 
 

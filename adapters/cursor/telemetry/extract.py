@@ -11,7 +11,7 @@ much less than the other tools, so the run says less:
   hook's duration_ms; without it the session lasts 0 s), and its lines are spread evenly between the two. So the
   run's start, end and wall-clock time are real, while per-step seconds, active seconds and human waits are estimates;
 - no tokens: every turn has none, under the model `cursor:<model>` (`--model`, the hook's model, else `unknown`),
-  which no price matches, so cost is unknown;
+  which no price matches, so cost is unknown, and --spend says `"tokens": false`;
 - no tool results: no call is marked failed;
 - one assistant line is one turn;
 - what the human typed is a `user` line's text, without the `<user_query>` tags Cursor wraps it in;
@@ -133,6 +133,7 @@ def main():
     parser.add_argument("--cwd", default=Path.cwd(), help="project directory (default: here)")
     parser.add_argument("--whole", action="store_true",
                         help="measure the whole session; earlier telemetry reports become ordinary spans")
+    claude.add_live_options(parser)
     parser.add_argument("--model", default="unknown", help="the session's model (the sessionEnd hook's model)")
     parser.add_argument("--duration-ms", type=int, default=0, help="the session's length (the hook's duration_ms)")
     parser.add_argument("--cursor-version", help="the Cursor version (the hook's cursor_version)")
@@ -148,7 +149,9 @@ def main():
                 {"type": "tool_use", "id": meta["toolUseId"], "name": "Task", "input": {}} for meta, _, _ in pool]}})
     stamp_all(entries, start, end)
     version = [args.cursor_version] if args.cursor_version else []
-    run = claude.measure_run(entries, pool, args, "cursor", Path(args.session).stem, lambda _: version)
+    session_id = Path(args.session).stem
+    run = (claude.live_report(args, entries, pool, session_id, tokens=False)
+           or claude.measure_run(entries, pool, args, "cursor", session_id, lambda _: version))
     json.dump(run, sys.stdout, indent=2)
 
 

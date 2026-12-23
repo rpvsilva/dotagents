@@ -8,9 +8,10 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from price import TOKEN_KINDS, match, price
+
 HERE = Path(__file__).resolve().parent
 STALE_DAYS = 30
-TOKEN_KINDS = ("input", "output", "cacheRead", "cacheWrite5m", "cacheWrite1h")
 HEADERS = ["Span", "Time", "Turns", "Tools", "In", "Out", "Cache R", "Cache W", "Agents", "Cost"]
 KEY = "Tools = tool calls · In/Out = input/output tokens · Cache R/W = cache read/write · Agents = subagents"
 
@@ -30,13 +31,9 @@ def saved_runs_dir():
 
 
 def cost(tokens_by_model, pricing):
-    total = 0.0
-    for model, tokens in tokens_by_model.items():
-        prices = pricing["models"].get(model)
-        if prices is None:
-            return None
-        total += sum(tokens[kind] * prices[kind] for kind in TOKEN_KINDS) / 1_000_000
-    return total
+    """USD for these tokens, or None when a model with tokens has no price."""
+    priced = price(tokens_by_model, pricing)
+    return None if priced["estimated"] else priced["usd"]
 
 
 def token_total(tokens_by_model, *kinds):
@@ -159,7 +156,8 @@ def price_check_hint(run, pricing, today):
     """A line asking for a price check of the run's models when prices are stale or missing; else None."""
     models = sorted({model for span in run["spans"] for model in span["tokensByModel"]})
     command = "update_pricing.py " + " ".join(models)
-    missing = [model for model in models if model not in pricing["models"]]
+    used = merged_tokens(run["spans"])
+    missing = [model for model in models if match(model, pricing) is None and any(used[model].values())]
     if missing:
         return f"No price for {', '.join(missing)}; check with: {command}"
     if not pricing.get("asOf"):

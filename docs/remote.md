@@ -269,12 +269,14 @@ By hand, each run keeps a folder at `<common git dir>/remote-agent/<run>/`. Find
 | File | Holds |
 |---|---|
 | `transcript.jsonl` | The agent's events as they arrive. Follow along with `tail -f` |
-| `run.json` | State (`starting`, `running`, `done`, `failed`), timings, exit code |
+| `run.json` | State (`starting`, `running`, `done`, `failed`), timings, exit code, and `for_run` when started with `--for-run` |
 | `progress.log` | One line per step, the same as stderr |
 | `result.json` | **The outcome. Read this, not stdout.** Exit code, `status`, the agent's own `report_status`, changed files, turns, tokens, cost, `harness`, model, `harness_version` (and `claude_version`), `complete`, the `caps` set, `capped_off`, `capped_kills`, `killed` and `lost` |
 | `capped.log` | Each command the caps killed |
 | `changes.patch`, `summary.md` | What came back: the patch, and the agent's final message (its JSON output object) |
 | `session.jsonl` | The harness's session; a Claude one can be placed with `remote-agent resume` |
+
+`remote-agent --for-run <run folder>` records the skill run that started a remote run: its folder's absolute real path becomes `for_run` in `run.json`, so the skill run can list exactly its own remote runs, failed and retried ones included. A folder that doesn't exist is refused.
 
 Handy commands, run inside the repo:
 
