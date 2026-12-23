@@ -64,7 +64,7 @@ Each skill lists the Settings it reads in `skills/<skill>/settings.json`, called
 }
 ```
 
-- **Kinds:** `int` (with optional `min`/`max`), `bool`, `string`, `enum` (with `choices`) and `list`.
+- **Kinds:** `int` (with optional `min`/`max`), `number` (a decimal such as `2.5`, with optional `min`/`max`, both inclusive, and `over`, an exclusive lower bound), `bool`, `string`, `enum` (with `choices`) and `list`.
 - **Shared keys** that several skills read (`max_parallel`, `tracker`, `byline`) live once in [`skills/_shared/settings.json`](../skills/_shared/settings.json). A skill opts in with `{"shared": true}` and never redeclares the key.
 - **The remote backend's Settings** are in [`remote/settings.json`](../remote/settings.json).
 
