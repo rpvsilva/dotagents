@@ -65,10 +65,26 @@ class PriceCheck(unittest.TestCase):
         self.assertEqual(prices["asOf"], "2026-01-01")
         self.assertIn("asOf kept at 2026-01-01: model-z not checked", out)
 
-    def test_leaves_a_model_without_a_one_hour_cache_price(self):
-        out = self.check("model-c", "--apply").stdout
-        self.assertIn("model-c: LiteLLM has no 1-hour cache write price; prices unchanged", out)
-        self.assertNotIn("model-c", self.prices()["models"])
+    def test_leaves_a_claude_model_without_a_one_hour_cache_price(self):
+        out = self.check("claude-c", "--apply").stdout
+        self.assertIn("claude-c: LiteLLM has no 1-hour cache write price; prices unchanged", out)
+        self.assertNotIn("claude-c", self.prices()["models"])
+
+    def test_leaves_a_claude_model_without_a_cache_write_price(self):
+        out = self.check("claude-no-5m", "--apply").stdout
+        self.assertIn("claude-no-5m: LiteLLM has no cache_creation_input_token_cost price; prices unchanged", out)
+        self.assertNotIn("claude-no-5m", self.prices()["models"])
+
+    def test_prices_both_cache_writes_at_the_input_price_when_a_non_claude_entry_has_none(self):
+        self.check("gpt-d", "--apply")
+        self.assertEqual(self.prices()["models"]["gpt-d"],
+                         {"input": 2.5, "output": 10, "cacheRead": 1.25, "cacheWrite5m": 2.5, "cacheWrite1h": 2.5})
+
+    def test_still_refuses_a_non_claude_entry_missing_input_output_or_cache_read(self):
+        for model, field in (("gpt-no-input", "input_cost_per_token"), ("gpt-no-read", "cache_read_input_token_cost")):
+            out = self.check(model, "--apply").stdout
+            self.assertIn(f"{model}: LiteLLM has no {field} price; prices unchanged", out)
+            self.assertNotIn(model, self.prices()["models"])
 
     def test_changes_nothing_when_litellm_is_unavailable(self):
         before = self.pricing.read_text(encoding="utf-8")
