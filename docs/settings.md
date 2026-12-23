@@ -65,10 +65,33 @@ Each skill lists the Settings it reads in `skills/<skill>/settings.json`, called
 ```
 
 - **Kinds:** `int` (with optional `min`/`max`), `number` (a decimal such as `2.5`, with optional `min`/`max`, both inclusive, and `over`, an exclusive lower bound), `bool`, `string`, `enum` (with `choices`) and `list`.
-- **Shared keys** that several skills read (`max_parallel`, `tracker`, `byline`) live once in [`skills/_shared/settings.json`](../skills/_shared/settings.json). A skill opts in with `{"shared": true}` and never redeclares the key.
+- **Shared keys** that several skills read (`max_parallel`, `tracker`, `byline`, `budget_usd`, `budget_warn`) live once in [`skills/_shared/settings.json`](../skills/_shared/settings.json). A skill opts in with `{"shared": true}` and never redeclares the key.
 - **The remote backend's Settings** are in [`remote/settings.json`](../remote/settings.json).
 
 If no skill declares a Setting, it doesn't exist.
+
+## 💵 A run's budget
+
+Two shared keys, read by `build-epic`, `security-audit`, `renovate-prs`, `tune-tests`, `review-pr`, `to-epic` and `fix-pr`:
+
+- `budget_usd`: what one run may spend, in USD (`25`, `2.5`). Unset by default: no budget.
+- `budget_warn`: the fraction of the budget at which the run warns. Default `0.9`; over 0 and at most 1.
+
+Both are the `number` kind. For one skill:
+
+```sh
+~/.agents/bin/settings set review-pr budget_usd 2.5 --repo
+```
+
+For all seven, on this machine:
+
+```sh
+~/.agents/bin/settings set shared budget_usd 25 --machine
+```
+
+A skill's own entry beats the shared one, so `review-pr` above keeps 2.5. For one run, pass `--budget <usd>` to the skill, or export `DOTAGENTS_BUDGET_USD` (and `DOTAGENTS_BUDGET_WARN`). An exported variable applies to every skill that reads it, not one.
+
+> ⚠️ Until a skill checks its spend, a budget is only recorded: the run says so at its start and goes on.
 
 ## 🚫 What's not a Setting
 

@@ -280,5 +280,26 @@ rm -rf "$SANDBOX/.agents/skills"
 s -- list; grep -q '^to-epic\.labels' "$SANDBOX/out" && grep -q '^review-pr\.' "$SANDBOX/out" || fail "list with no ~/.agents/skills: not everything: $(out)"
 rm -rf "$SANDBOX/.agents" "$MACHINE"
 
+# --- The budget keys, on the real Declarations: shared by seven skills, unset by default, a skill's own entry wins.
+BUDGET_SKILLS="build-epic security-audit renovate-prs tune-tests review-pr to-epic fix-pr"
+for sk in $BUDGET_SKILLS; do
+  s -- get "$sk" budget_usd || fail "get $sk budget_usd: exited non-zero: $(err)"
+  [ -z "$(out)" ] || fail "get $sk budget_usd: printed '$(out)' with nothing set"
+  expect "$sk" budget_warn 0.9
+done
+s -- list build-epic
+grep -q $'^build-epic\.budget_usd\t\tdefault\t' "$SANDBOX/out" || fail "list: budget_usd not empty at default: $(out)"
+grep -q $'^build-epic\.budget_warn\t0.9\tdefault\t' "$SANDBOX/out" || fail "list: budget_warn not 0.9 at default: $(out)"
+code=0; s -- get address-review budget_usd || code=$?
+[ "$code" = 2 ] || fail "get address-review budget_usd: exit $code, not 2"
+s -- set shared budget_usd 25 --machine || fail "set shared budget_usd: $(err)"
+for sk in $BUDGET_SKILLS; do expect "$sk" budget_usd 25; done
+s -- set review-pr budget_usd 2.5 --repo || fail "set review-pr budget_usd --repo: $(err)"
+expect review-pr budget_usd 2.5
+expect build-epic budget_usd 25
+s DOTAGENTS_BUDGET_USD=5 -- list build-epic
+grep -q $'^build-epic\.budget_usd\t5\tflag\t' "$SANDBOX/out" || fail "list with DOTAGENTS_BUDGET_USD=5: not 5 at flag: $(out)"
+rm -rf "$MACHINE" "$R/.agents"
+
 [ "$fails" -eq 0 ] || { echo "settings.test.sh: $fails failure(s)"; exit 1; }
 echo "settings.test.sh: ok"

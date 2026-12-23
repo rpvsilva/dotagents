@@ -1,5 +1,7 @@
 {
   "max_parallel": { "kind": "int", "default": 4, "min": 1, "meaning": "Subagents running at once, unless --parallel N says otherwise." },
   "tracker": { "kind": "string", "default": null, "meaning": "Where tickets live (github, jira, linear, ...); unset: found from the repo's rules." },
-  "byline": { "kind": "enum", "choices": ["repo", "human"], "default": "repo", "meaning": "Whose byline commits, PRs, issues, reviews and comments carry: repo, as the repo's rules and the harness give it; human, the human's alone, the harness's own byline stripped." }
+  "byline": { "kind": "enum", "choices": ["repo", "human"], "default": "repo", "meaning": "Whose byline commits, PRs, issues, reviews and comments carry: repo, as the repo's rules and the harness give it; human, the human's alone, the harness's own byline stripped." },
+  "budget_usd": { "kind": "number", "default": null, "over": 0, "env": "DOTAGENTS_BUDGET_USD", "meaning": "What one run of a skill may spend, in USD (`25`, `2.5`), unless --budget <usd> says otherwise; unset: no budget, nothing is checked." },
+  "budget_warn": { "kind": "number", "default": 0.9, "over": 0, "max": 1, "env": "DOTAGENTS_BUDGET_WARN", "meaning": "The fraction of the budget at which a run warns once and starts no new work (0.9 is 90%)." }
 }
