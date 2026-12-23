@@ -20,8 +20,8 @@ prints the one warning line for the human), `spent` at or over the budget (exit 
 once `close <run> budget` ended the run. A spend that can't be read never moves the phase. close measures a last
 time and ends the run (`budget` records the stop, `done` the finished work); twice changes nothing. show prints the
 report block and measures nothing. start on a run with a record resumes it (see `start`).
-With no <run>, start uses `~/.agents/runs/<repo>/<skill>-<name>/`, or the newest stopped run of the skill that
-spent less than the budget, and prints `run=<folder>`. A start inside another skill's live budgeted run prints
+With no <run>, start uses `~/.agents/runs/<repo>/<skill>-<name>/`, or the newest stopped run of the skill and tool that
+spent less than the budget and that the budget is over, and prints `run=<folder>`. A start inside another skill's live budgeted run prints
 `OK budget inner of=<skill>` and writes nothing. A record holds one tool: start or check from another exits 2.
 
 Exit: 0 may start (also when nothing is measured), 1 the Setting or the measuring failed, 2 a bad argument, 3 winding
@@ -318,13 +318,13 @@ def run_key(name):
     return re.sub(r"\d{4}-?\d{2}-\d{2}", "", name).strip("-_")
 
 
-def earlier_run(base, skill, key, budget):
-    """The newest stopped run of the skill under base with the same key that this budget reopens."""
+def earlier_run(base, skill, key, budget, tool):
+    """The newest stopped run of the skill and tool under base with the same key that this budget reopens."""
     found = []
     for folder in base.glob(f"{skill}-*"):
         record = read_json(folder / "budget.json")
         if (record and record.get("schema") == SCHEMA and record.get("skill") == skill
-                and record.get("phase") == "stopped" and run_key(folder.name[len(skill) + 1:]) == key
+                and record.get("tool") == tool and record.get("phase") == "stopped" and run_key(folder.name[len(skill) + 1:]) == key
                 and isinstance(record.get("spent_usd"), (int, float)) and reopens(record, budget)):
             found.append(((folder / "budget.json").stat().st_mtime, folder))
     return max(found)[1] if found else None
@@ -421,7 +421,7 @@ def start(args):
     if report is None and failure is None and tool != "cursor" and SPEND.is_file():
         report, failure = read_session(tool, cwd, args.skill)
     if record is None and not args.run:
-        earlier = earlier_run(run.parent, args.skill, run_key(args.name), budget)
+        earlier = earlier_run(run.parent, args.skill, run_key(args.name), budget, tool)
         if earlier is not None:
             run = earlier
             record = read_json(run / "budget.json")

@@ -913,6 +913,21 @@ class Folder(Base):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('2026-12-01')}")
 
+    def test_a_new_name_skips_an_earlier_stopped_run_recorded_for_another_tool(self):
+        other = self.stop_run("2026-12-01", 23, 1000, budget=25)
+        rec = json.loads((other / "budget.json").read_text(encoding="utf-8"))
+        rec["tool"] = "codex"
+        (other / "budget.json").write_text(json.dumps(rec), encoding="utf-8")
+        before = (other / "budget.json").read_text(encoding="utf-8")
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-02", "--budget", "40")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('2026-12-02')}")
+        self.assertEqual((other / "budget.json").read_text(encoding="utf-8"), before)
+        older = self.stop_run("2026-11-20", 9, 500, budget=25)
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-03", "--budget", "40")
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={older}")
+
     def test_the_stopped_line_shows_cents_and_suggests_a_budget_over_the_exact_spend(self):
         self.stop_run("2026-12-01", 23.0032, 1000, budget=25)
         self.in_session("s1")
