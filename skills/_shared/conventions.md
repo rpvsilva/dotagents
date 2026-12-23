@@ -21,7 +21,7 @@ Either way the identity the rules name (a bot account, an App) still posts it; t
 
 ## Budget
 
-The budget is what one run may spend, in USD: `--budget <usd>` when the human gave it, else the shared `budget_usd` Setting (`settings get <skill> budget_usd`). With neither, skip this section: check nothing, show nothing, write nothing. The shared `budget_warn` Setting is the fraction of it (default 0.9) at which a run warns.
+The budget is what one run may spend, in USD: `--budget <usd>` when the human gave it, else the shared `budget_usd` Setting (`settings get <skill> budget_usd`). With neither, and no `budget.json` in the run's folder (for a skill with no run folder of its own, the folder `start --name` would use: `~/.agents/runs/<repo>/<skill>-<name>/`), skip this section: check nothing, show nothing, write nothing. With a record there, call `start`: a rerun of a run budgeted by flag applies the recorded budget. The shared `budget_warn` Setting is the fraction of it (default 0.9) at which a run warns.
 
 **Whose budget.** Only the skill the human started keeps one. A skill another skill loaded skips this section, and its subagent starts go through the outer run's `check`. `start` tells you: `OK budget inner of=<skill>` means you are inside that skill's run.
 

@@ -283,8 +283,14 @@ def spent_line(record):
 
 
 def stopped_line(record):
+    over = math.ceil(record["spent_usd"] * 100 - 1e-9) / 100
     return (f"Budget: {share(record['spent_usd'], record['budget_usd'])}. This run is stopped; "
-            f"resume it with a budget over ${money(record['spent_usd'])}, such as --budget {resume_budget(record)}.")
+            f"resume it with a budget over ${usd(over)}, such as --budget {resume_budget(record)}.")
+
+
+def reopens(record, budget):
+    """Whether this budget reopens the run: over what it spent and over the budget it stopped at."""
+    return budget > max(record["spent_usd"], record.get("budget_usd") or 0)
 
 
 def status_line(record, reason=None):
@@ -313,13 +319,13 @@ def run_key(name):
 
 
 def earlier_run(base, skill, key, budget):
-    """The newest stopped run of the skill under base with the same key that spent less than the budget."""
+    """The newest stopped run of the skill under base with the same key that this budget reopens."""
     found = []
     for folder in base.glob(f"{skill}-*"):
         record = read_json(folder / "budget.json")
         if (record and record.get("schema") == SCHEMA and record.get("skill") == skill
                 and record.get("phase") == "stopped" and run_key(folder.name[len(skill) + 1:]) == key
-                and isinstance(record.get("spent_usd"), (int, float)) and record["spent_usd"] < budget):
+                and isinstance(record.get("spent_usd"), (int, float)) and reopens(record, budget)):
             found.append(((folder / "budget.json").stat().st_mtime, folder))
     return max(found)[1] if found else None
 
@@ -344,6 +350,26 @@ def outer_of(report, skill, cwd):
         if record.get("skill") == inside and record.get("phase") in RANK:
             return inside
     return None
+
+
+def has_pointer(cwd, tool):
+    """Whether this session may be in a budgeted run: its pointer exists (or the session can't be told apart)."""
+    common = common_dir(cwd)
+    if common is None:
+        return False
+    var = IDENTITY_VAR.get(tool)
+    if var and os.environ.get(var):
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", os.environ[var]) + ".json"
+        return (common / "skill-runs" / name).is_file()
+    return (common / "skill-runs").is_dir()
+
+
+def read_session(tool, cwd, skill):
+    """(report, failure) of this session's log."""
+    try:
+        return session_now(tool, cwd, skill), None
+    except Stop as error:
+        return None, error
 
 
 def measured(record, path):
@@ -372,6 +398,14 @@ def start(args):
     else:
         raise Stop("budget: give a <run> folder or --name", 2)
     record = read_json(run / "budget.json")
+    tool = tool_of(args.tool, record) if (record is not None or args.tool or session_tool()) else None
+    report, failure = None, None
+    if tool and tool != "cursor" and SPEND.is_file() and has_pointer(cwd, tool):
+        report, failure = read_session(tool, cwd, args.skill)
+        outer = outer_of(report, args.skill, cwd) if report else None
+        if outer:
+            print(f"OK budget inner of={outer}")
+            return 0
     budget, source = resolve(args.skill, args.budget, cwd, record)
     if budget is None:
         if record is not None:  # the Setting is unset now: the budget is off for the rest of the run
@@ -384,16 +418,8 @@ def start(args):
         return 0
     warn = float(setting(["get", args.skill, "budget_warn"], cwd) or 0.9)
     tool = tool_of(args.tool, record)
-    report, failure = None, None
-    if tool != "cursor" and SPEND.is_file():
-        try:
-            report = session_now(tool, cwd, args.skill)
-        except Stop as error:
-            failure = error
-        outer = outer_of(report, args.skill, cwd) if report else None
-        if outer:
-            print(f"OK budget inner of={outer}")
-            return 0
+    if report is None and failure is None and tool != "cursor" and SPEND.is_file():
+        report, failure = read_session(tool, cwd, args.skill)
     if record is None and not args.run:
         earlier = earlier_run(run.parent, args.skill, run_key(args.name), budget)
         if earlier is not None:
@@ -406,7 +432,7 @@ def start(args):
     with Locked(run):
         record = read_json(run / "budget.json")
         resumed = record is not None
-        if record and record.get("phase") == "stopped" and budget <= max(record["spent_usd"], record["budget_usd"] or 0):
+        if record and record.get("phase") == "stopped" and not reopens(record, budget):
             print(stopped_line(record))
             return 4
         record = record or {
@@ -424,7 +450,8 @@ def start(args):
             if stale:
                 stale = f"the spend can't be read: {stale}"
         if resumed and not stale and record["spent_usd"] >= budget:  # a run that is already spent stays so
-            record["phase"] = "spent"
+            record.update(tool=tool, budget_usd=budget, warn_at=warn, source=source, enforced=True, why=None,
+                          phase="spent")
             write_json(run / "budget.json", record)
             print(stopped_line(record))
             return 4
