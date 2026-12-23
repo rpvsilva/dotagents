@@ -205,6 +205,18 @@ class Claude(Base):
         self.assertAlmostEqual(found["orchestrator_usd"], usd(10, 1000, row=row), places=6)
         self.assertAlmostEqual(found["remote_usd"], usd(5, 5, row=row), places=6)
 
+    def test_one_unpriced_model_is_listed_once_across_the_orchestrator_subagents_and_remote_runs(self):
+        self.session("s1", [human(0), turn(1, model="gpt-x", out=1000, read=0, write=0)])
+        self.remote_run("agent-1", result={"total_cost_usd": None, "harness": "pi", "model": "gpt-x",
+                                           "usage": {"input": 5, "output": 5, "cacheRead": 0, "cacheWrite": 0}})
+        self.remote_run("agent-2", name="01-03", result={"total_cost_usd": None, "harness": "pi", "model": "gpt-x",
+                                                         "usage": {"input": 7, "output": 7}})
+        self.record(stretches=[{"session": "s1", "from": at(0), "to": None}])
+        found = self.ok()
+        self.assertEqual([u["what"] for u in found["unpriced"]], ["gpt-x"])
+        self.assertAlmostEqual(found["unpriced"][0]["usd"],
+                               found["orchestrator_usd"] + found["remote_usd"], places=6)
+
     def test_a_missing_session_log_exits_1_naming_the_session(self):
         self.record(stretches=[{"session": "no-such-session", "from": at(0), "to": None}])
         proc = self.spend()
@@ -300,6 +312,42 @@ class Remote(Base):
         self.assertTrue(found["estimated"])
         self.assertEqual(found["remote"]["agent-1"]["basis"], "estimate")
         self.assertEqual([u["what"] for u in found["unpriced"]], ["gpt-x"])
+
+    def test_a_codex_remote_run_prices_its_cache_write_tokens_as_the_extractor_does(self):
+        self.remote_run("agent-1", result={"total_cost_usd": None, "harness": "codex", "model": MODEL,
+                                           "usage": {"input_tokens": 100, "cached_input_tokens": 0,
+                                                     "cache_write_input_tokens": 500, "output_tokens": 1}})
+        self.record()
+        self.assertAlmostEqual(self.ok()["remote_usd"], usd(100, 1, 0, 500), places=6)
+
+    def test_a_remote_cost_of_zero_with_tokens_is_priced_from_its_tokens(self):
+        usage = {"input": 10, "output": 100, "cacheRead": 1000, "cacheWrite": 200}
+        self.remote_run("agent-1", result={"total_cost_usd": 0, "harness": "pi", "model": MODEL, "usage": usage})
+        self.remote_run("agent-2", name="01-03", result={"total_cost_usd": 0, "harness": "pi", "model": "gpt-x",
+                                                         "usage": usage})
+        self.record()
+        found = self.ok()
+        self.assertEqual(found["remote"]["agent-1"]["basis"], "tokens")
+        self.assertAlmostEqual(found["remote"]["agent-1"]["usd"], usd(10, 100, 1000, 200), places=6)
+        self.assertEqual(found["remote"]["agent-2"]["basis"], "estimate")
+        self.assertEqual([u["what"] for u in found["unpriced"]], ["gpt-x"])
+
+    def test_a_remote_cost_of_zero_with_no_tokens_stays_zero_and_unflagged(self):
+        self.remote_run("agent-1", result={"total_cost_usd": 0, "harness": "pi", "model": MODEL, "usage": None})
+        self.remote_run("agent-2", name="01-03", result={"total_cost_usd": 0, "harness": "pi", "model": MODEL,
+                                                         "usage": {"input": 0, "output": 0}})
+        self.record()
+        found = self.ok()
+        self.assertEqual((found["spent_usd"], found["estimated"], found["unpriced"]), (0, False, []))
+        self.assertEqual(found["remote"]["agent-1"], {"name": "01-02", "usd": 0, "basis": "result"})
+
+    def test_a_remote_cost_above_zero_is_used_as_it_is_even_with_tokens(self):
+        self.remote_run("agent-1", result={"total_cost_usd": 0.7, "harness": "pi", "model": MODEL,
+                                           "usage": {"input": 10, "output": 100, "cacheRead": 0, "cacheWrite": 0}})
+        self.record()
+        found = self.ok()
+        self.assertAlmostEqual(found["remote_usd"], 0.7)
+        self.assertEqual(found["remote"]["agent-1"]["basis"], "result")
 
     def test_a_remote_run_with_neither_cost_nor_tokens_is_named_unpriced_with_no_amount(self):
         self.remote_run("agent-1", name="01-04", result={"total_cost_usd": None, "usage": None, "model": None,

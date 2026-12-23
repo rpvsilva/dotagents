@@ -122,7 +122,8 @@ def usage_tokens(usage, harness):
     if harness == "codex":
         cached = count(usage.get("cached_input_tokens"))
         return {"input": max(count(usage.get("input_tokens")) - cached, 0), "output": count(usage.get("output_tokens")),
-                "cacheRead": cached, "cacheWrite5m": 0, "cacheWrite1h": 0}
+                "cacheRead": cached, "cacheWrite5m": count(usage.get("cache_write_input_tokens")),
+                "cacheWrite1h": 0}
     if harness == "opencode":
         cache = usage.get("cache") if isinstance(usage.get("cache"), dict) else {}
         return {"input": count(usage.get("input")), "output": count(usage.get("output")) + count(usage.get("reasoning")),
@@ -235,9 +236,11 @@ def spend(record, run_folder, pricing):
             continue
         entry = {"name": result.get("name", name), "usd": None, "basis": "unknown"}
         used = usage_tokens(result.get("usage"), result.get("harness") or "claude")
-        if number(result.get("total_cost_usd")):
-            entry.update(usd=result["total_cost_usd"], basis="result")
-        elif used is not None and any(used.values()):
+        cost = result.get("total_cost_usd")
+        has_tokens = used is not None and any(used.values())
+        if number(cost) and (cost > 0 or not has_tokens):
+            entry.update(usd=cost, basis="result")
+        elif has_tokens:
             remote_tokens[run_id] = {result.get("model") or "unknown": used}
             entry["basis"] = "tokens"
         remote[run_id] = entry
@@ -279,6 +282,18 @@ def spend(record, run_folder, pricing):
             unpriced.append({"what": f"remote run {entry.get('name') or run_id}", "usd": None})
         else:
             remote_total += entry["usd"]
+    # One entry per unpriced model, its amounts summed; a remote run named for itself keeps its own entry.
+    models = {}
+    entries = []
+    for item in unpriced:
+        if item["what"].startswith("remote run "):
+            entries.append(item)
+        elif item["what"] in models:
+            models[item["what"]]["usd"] = (models[item["what"]]["usd"] or 0) + (item["usd"] or 0)
+        else:
+            models[item["what"]] = dict(item)
+            entries.append(models[item["what"]])
+    unpriced = entries
     estimated = bool(unpriced)
     out = {
         "spent_usd": round(shares["orchestrator"] + shares["subagents"] + remote_total, 6),
