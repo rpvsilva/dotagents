@@ -98,22 +98,37 @@ done
 # Settings Declarations: valid JSON, each key with a known kind, a meaning, a default of its kind (null for unset),
 # choices for an enum, known Levels. A skill reads a shared key (skills/_shared/settings.json) by opting in with
 # {"shared": true}, never by redeclaring it, and only opts in to a key that exists.
-for f in skills/*/settings.json remote/settings.json; do
-  [ -f "$f" ] || continue
-  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { fail "$f: not a JSON object"; continue; }
-  while read -r bad; do fail "$f: $bad"; done < <(jq -r 'to_entries[] | select(.value != {"shared": true}) | .key as $k | .value as $d
+# Prints `<key>: <what is wrong>` for each key of Declaration $1 that is not well formed.
+decl_fails() {
+  jq -r 'to_entries[] | select(.value != {"shared": true}) | .key as $k | .value as $d
     | if ($d | type) != "object" then "\($k): not an object"
-      elif ([$d.kind] | inside(["int", "bool", "string", "enum", "list"]) | not) then "\($k): unknown kind \($d.kind)"
+      elif ([$d.kind] | inside(["int", "number", "bool", "string", "enum", "list"]) | not) then "\($k): unknown kind \($d.kind)"
       elif ($d.meaning | type) != "string" or $d.meaning == "" then "\($k): no meaning"
       elif $d.kind == "enum" and ((($d.choices | type) != "array") or ($d.choices | length) == 0) then "\($k): an enum without choices"
       elif ($d | has("default") | not) then "\($k): no default (null for unset)"
-      elif $d.default != null and (($d.kind == "int" and ($d.default | type) != "number")
+      elif $d.default != null and ((($d.kind == "int" or $d.kind == "number") and ($d.default | type) != "number")
         or ($d.kind == "bool" and ($d.default | type) != "boolean")
         or (($d.kind == "string" or $d.kind == "enum") and ($d.default | type) != "string")
         or ($d.kind == "enum" and ($d.choices | index([$d.default])) == null)
         or ($d.kind == "list" and ($d.default | type) != "array")) then "\($k): default \($d.default | tojson) is not of kind \($d.kind)"
       elif $d.levels != null and (($d.levels | type) != "array" or ($d.levels | length) == 0 or ($d.levels | inside(["machine", "repo"]) | not)) then "\($k): levels must be machine and/or repo"
-      else empty end' "$f")
+      else empty end' "$1"
+}
+# A number's default is a number or null, never a string.
+decl="$(mktemp -d)/settings.json"
+printf '{"a": {"kind": "number", "default": 2.5, "meaning": "m"}, "b": {"kind": "number", "default": null, "meaning": "m"}}\n' >"$decl"
+bad="$(decl_fails "$decl")"
+[ -z "$bad" ] || fail "Declaration check: rejects a number with a number or null default: $bad"
+printf '{"a": {"kind": "number", "default": "2.5", "meaning": "m"}}\n' >"$decl"
+case "$(decl_fails "$decl")" in
+  'a: default "2.5" is not of kind number') ;;
+  *) fail "Declaration check: accepts a number whose default is a string" ;;
+esac
+rm -rf "${decl%/*}"
+for f in skills/*/settings.json remote/settings.json; do
+  [ -f "$f" ] || continue
+  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { fail "$f: not a JSON object"; continue; }
+  while read -r bad; do fail "$f: $bad"; done < <(decl_fails "$f")
   case "$f" in
     skills/_shared/*) ;;
     *) while read -r bad; do fail "$f: $bad"; done < <(jq -rn --slurpfile a "$f" --slurpfile s skills/_shared/settings.json \

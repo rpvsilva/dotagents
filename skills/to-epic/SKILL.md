@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 Turn source material into an **epic** and its **issues** on the tracker. Issues describe **outcomes**: what the user gets and why, with acceptance criteria and scope. The how (files, code, slicing into tasks) belongs to whoever builds the epic, such as [build-epic](../build-epic/SKILL.md)'s planner.
 
-Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, ...).
+Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, ...). Optional: `--budget <usd>`, what the run may spend ([Budget](../_shared/conventions.md#budget)).
 
 ## Run folder
 
