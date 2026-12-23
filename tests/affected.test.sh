@@ -92,6 +92,7 @@ pyexpect "a file other folders' tests run by path" "adapters/claude/telemetry ad
   adapters/claude/telemetry/extract.py
 pyexpect "a file other folders' tests read by path" "adapters/codex/telemetry adapters/cursor/telemetry adapters/opencode/telemetry adapters/pi/telemetry evals evals/_results evals/_runner evals/_runner/adapters skills/_shared skills/telemetry " \
   skills/telemetry/pricing.json
+pyexpect "the budget fixture skills/_shared tests read" "skills/_shared skills/telemetry " skills/telemetry/fixtures/budget.json
 # This repo's own suites.txt: a fixture a Python test reads selects python.test.sh, and its test folder.
 case " $(cd "$REPO" && tests/affected.sh -- evals/_runner/fixtures/cases/good/configure/minimal/case.json | tr '\n' ' ')" in
   *" python.test.sh "*) ;; *) fail "suites.txt: an evals fixture does not select python.test.sh" ;;

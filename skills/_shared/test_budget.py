@@ -59,6 +59,13 @@ class Base(unittest.TestCase):
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         self.run_folder = self.tmp / "runs" / "epic"
+        # This checkout's settings command comes first on PATH, whatever `settings` the caller's PATH holds.
+        shim = self.tmp / "shim"
+        shim.mkdir()
+        (shim / "settings").write_text(f'#!/bin/sh\nexec bash "{ROOT / "scripts" / "settings.sh"}" "$@"\n',
+                                       encoding="utf-8")
+        (shim / "settings").chmod(0o755)
+        os.environ["PATH"] = f"{shim}{os.pathsep}{os.environ.get('PATH', '')}"
 
     def budget(self, *args, cwd=None, env=None):
         return subprocess.run([sys.executable, "-I", str(BUDGET), *args], capture_output=True, encoding="utf-8",
@@ -300,6 +307,45 @@ class Check(Base):
         self.assertEqual(self.check().returncode, 0)
         self.assertEqual([s["session"] for s in self.record()["stretches"]], ["s1"])
         self.assertIsNone(self.record()["stretches"][0]["to"])
+
+    def test_a_new_session_starts_its_stretch_at_the_skills_invocation_there(self):
+        self.started()
+        self.in_session("s2", [human(30, "unrelated"), turn(31), *invoke(40), turn(41)])
+        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual(self.record()["stretches"][1], {"session": "s2", "from": at(40), "to": None})
+
+    def test_a_new_session_with_no_invocation_starts_at_its_start(self):
+        self.started()
+        self.in_session("s2", [human(30, "elsewhere"), turn(31)])
+        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual(self.record()["stretches"][1]["from"], at(30))
+
+    def test_back_in_an_earlier_session_the_new_stretch_starts_where_its_old_one_ended(self):
+        self.started()
+        self.in_session("s2", [human(30), turn(31)])
+        self.assertEqual(self.check().returncode, 0)
+        self.in_session("s1")
+        self.assertEqual(self.check().returncode, 0)
+        stretches = self.record()["stretches"]
+        self.assertEqual([s["session"] for s in stretches], ["s1", "s2", "s1"])
+        self.assertEqual(stretches[2]["from"], stretches[0]["to"])
+
+    def test_a_second_start_in_the_same_session_names_where_the_open_stretch_counts_from(self):
+        self.in_session("s1", [*invoke(10), turn(11)])
+        self.assertEqual(self.start("--budget", "25").returncode, 0)
+        self.in_session("s1", [*invoke(10), turn(11), *invoke(20), turn(21)])
+        proc = self.start("--budget", "25")
+        self.assertIn(at(10), proc.stdout)
+        self.assertNotIn(at(20), proc.stdout)
+        self.assertEqual(self.record()["stretches"][0]["from"], at(10))
+
+    def test_a_settings_command_that_fails_elsewhere_on_the_path_is_not_used(self):
+        bad = self.tmp / "bad"
+        bad.mkdir()
+        (bad / "settings").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        (bad / "settings").chmod(0o755)
+        os.environ["PATH"] += os.pathsep + str(bad)
+        self.started()
 
     def test_the_same_session_again_opens_no_stretch(self):
         self.started()

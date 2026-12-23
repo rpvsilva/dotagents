@@ -32,6 +32,7 @@ skills/_shared/settings.json evals skills/_shared
 skills/build-epic/settings.json evals skills/_shared
 docs/evals.md evals evals/_runner
 skills/telemetry/spend.py skills/_shared
+skills/telemetry/fixtures/budget.json skills/_shared
 skills/telemetry/price.py skills/_shared
 skills/telemetry/run_metrics.py evals/_results
 skills/telemetry/compare_runs.py evals/_results

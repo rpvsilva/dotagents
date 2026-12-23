@@ -211,6 +211,16 @@ def session_now(tool, cwd, skill):
     return spend_json(["--session-now", "--tool", tool, "--cwd", str(cwd), "--skill", skill])
 
 
+def stretch_from(report, stretches, session):
+    """Where a new stretch of this session starts: the skill's invocation there, else the session's start; never
+    before the end of an earlier stretch of the same session."""
+    begun = report.get("skillStart") or report.get("start") or now()
+    for old in stretches:
+        if old["session"] == session and old.get("to") and old["to"] > begun:
+            begun = old["to"]
+    return begun
+
+
 def usd(value):
     return f"{value:.2f}"
 
@@ -248,16 +258,20 @@ def start(args):
                 why = f"this session can't be read: {error}"
             else:
                 session = report.get("sessionId")
-                if report.get("skillStart"):
-                    begun, where = report["skillStart"], f"from the start of {args.skill} at {report['skillStart']}"
-                else:
-                    begun = report.get("start") or now()
-                    where = f"from the start of the session at {begun}"
                 last = record["stretches"][-1] if record["stretches"] else None
-                if not last or last["session"] != session or last.get("to"):
+                if last and last["session"] == session and not last.get("to"):
+                    begun = last["from"]  # the open stretch goes on: the line names where it counts from
+                else:
+                    begun = stretch_from(report, record["stretches"], session)
                     if last and not last.get("to"):
                         last["to"] = now()
                     record["stretches"].append({"session": session, "from": begun, "to": None})
+                if report.get("skillStart") and begun == report["skillStart"]:
+                    where = f"from the start of {args.skill} at {begun}"
+                elif begun == report.get("start"):
+                    where = f"from the start of the session at {begun}"
+                else:
+                    where = f"from {begun}"
         if why:
             record.update(enforced=False, why=why)
         write_json(run / "budget.json", record)
@@ -320,7 +334,7 @@ def switch(record):
         return
     if stretches and not stretches[-1].get("to"):
         stretches[-1]["to"] = now()
-    stretches.append({"session": session, "from": report.get("start") or now(), "to": None})
+    stretches.append({"session": session, "from": stretch_from(report, stretches, session), "to": None})
 
 
 def main():
