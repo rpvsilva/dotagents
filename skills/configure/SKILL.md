@@ -7,14 +7,14 @@ Show and change **Settings**: named values with a default that skills and script
 
 Every read and write goes through the `settings` core command; never edit a settings file yourself. It resolves each value by **Level**, strongest first:
 
-- **flag**: one run (`--parallel N`, `--local`, or a remote Setting's `REMOTE_*` variable)
+- **flag**: one run (`--parallel N`, `--budget <usd>`, `--local`, or a remote Setting's `REMOTE_*` variable)
 - **repo**: `.agents/settings.json`, committed, for everyone working in the repo
 - **machine**: `~/.config/dotagents/settings.json`, for this person across all repos
 - **default**: the skill's own
 
 Remote Settings (section `remote`) live at the machine Level only, except `remote.allowed`: a repo can set it to `false` to keep its worktree snapshots on this machine.
 
-Input: nothing, to show the Settings; or a change, exact (`<section> <key> <value>`, with `--machine` or `--repo`) or in plain words. A section is a skill's name, `remote`, or `shared` for the keys several skills read (`max_parallel`, `tracker`).
+Input: nothing, to show the Settings; or a change, exact (`<section> <key> <value>`, with `--machine` or `--repo`) or in plain words. A section is a skill's name, `remote`, or `shared` for the keys several skills read (`max_parallel`, `tracker`, `byline`, `budget_usd`, `budget_warn`).
 
 ## Steps
 

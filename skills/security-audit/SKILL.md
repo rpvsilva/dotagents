@@ -8,7 +8,7 @@ Find every real security hole in a repo in one run, prove each one, and close th
 
 You are the **orchestrator**: keep your context **thin**. You read the run folder's short files (`map.md`'s tables, `findings.md`, the fields of the subagents' JSON outputs), not the code; the one exception is verifying findings. Every heavy read happens in a subagent that writes a file and returns its status, as the [Protocol](../_shared/conventions.md#protocol) says: write each prompt with `python3 -I ../_shared/protocol/prompt.py <role> key=text key:=json ... --out <file>`, check each output with `python3 -I ../_shared/protocol/check.py <role> output <file> --message -`, and show the human an output only rendered (`python3 -I ../_shared/protocol/render.py <role> <file>`).
 
-Input: nothing for the current repo, or `owner/name` for another. Optional: `--parallel N`.
+Input: nothing for the current repo, or `owner/name` for another. Optional: `--parallel N`; `--budget <usd>`, what the run may spend ([Budget](../_shared/conventions.md#budget)).
 
 ## Run folder
 
