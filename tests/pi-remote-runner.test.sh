@@ -64,6 +64,11 @@ runit 'remote-agent-args: {"name": "solo"}
 Brief.' 0
 [ "$(args)" = $'--name\nsolo\n-' ] || fail "name alone: $(args)"
 
+# for_run is passed on as --for-run.
+runit 'remote-agent-args: {"name": "solo", "for_run": "/tmp/skill run"}
+Brief.' 0
+[ "$(args)" = $'--name\nsolo\n--for-run\n/tmp/skill run\n-' ] || fail "for_run: $(args)"
+
 # Exit codes: 3 (no changes) counts as done; 4 and 5 pass through; the result.json is printed either way.
 for pair in 3:0 4:4 5:5; do
   runit 'remote-agent-args: {"name": "r"}
@@ -75,7 +80,8 @@ done
 # A wrong task line exits 2 before remote-agent runs.
 for bad in 'Just a brief.' 'remote-agent-args: not json' 'remote-agent-args: {"agent": "x"}' \
   'remote-agent-args: {"name": "Bad Name"}' 'remote-agent-args: {"name": "ok", "attach": "one"}' \
-  'remote-agent-args: {"name": "ok", "agent": 3}'; do
+  'remote-agent-args: {"name": "ok", "agent": 3}' 'remote-agent-args: {"name": "ok", "for_run": 3}' \
+  'remote-agent-args: {"name": "ok", "for_run": false}'; do
   rm -f "$SANDBOX/args"
   runit "$bad"$'\nBrief.' 0
   [ "$code" -eq 2 ] || fail "task line '$bad': wanted exit 2, got $code"

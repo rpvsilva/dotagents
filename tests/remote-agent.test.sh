@@ -1437,6 +1437,60 @@ rm -f "$SANDBOX/bin/ps" "$SANDBOX/ps-held"
 grep -q "result <name|run>" < <(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) || fail "--help does not list result"
 grep -q "remote-agent result <name|run>" "$REPO/scripts/remote-agent.sh" || fail "the header comment does not list result"
 
+# `--for-run <folder>` records the skill run that started a remote run, as `for_run` in run.json: the folder's absolute
+# real path, from the first write on. Here the folder is given relative and through a link, its name with a space, and a
+# stub ps reads run.json between its first write and the next.
+mkdir -p "$SANDBOX/skill runs/one"
+MSYS="${MSYS:+$MSYS }winsymlinks:nativestrict" ln -s "$SANDBOX/skill runs" "$SANDBOX/skill-link"
+skill_run="$(cd "$SANDBOX/skill runs/one" && pwd -P)"
+cat >"$SANDBOX/bin/ps" <<EOF
+#!/bin/sh
+for f in "$W"/.git/remote-agent/*/run.json; do
+  if jq -e '.name == "t" and (has("harness") | not)' "\$f" >/dev/null 2>&1; then cp "\$f" "$SANDBOX/first-write"; fi
+done
+[ -z "$real_ps" ] || exec "$real_ps" "\$@"
+exit 127
+EOF
+chmod +x "$SANDBOX/bin/ps"
+# Runs `remote-agent "$@"` in $SANDBOX (so the worktree is an argument, and a relative folder is read from here), the
+# fake run changing nothing.
+from_sandbox() {
+  echo 0 >"$SANDBOX/code"
+  : >"$SANDBOX/patch"
+  rm -rf "$POD" "$SANDBOX/calls"
+  (cd "$SANDBOX" && env -u CLAUDE_CODE_OAUTH_TOKEN HOME="$H" PATH="$SANDBOX/bin:$PATH" XDG_CONFIG_HOME="$SANDBOX/config" \
+    "$REPO/scripts/remote-agent.sh" "$@") >"$SANDBOX/out" 2>&1
+}
+# The for_run of each run of $W named $1, one per line.
+for_runs() { cat "$W"/.git/remote-agent/*/run.json | jq -r --arg n "$1" 'select(.name == $n) | .for_run' | tr -d '\r'; }
+code=0; from_sandbox --for-run "skill-link/one" --name t "brief" "$W" || code=$?
+[ "$code" = 3 ] || fail "--for-run: wanted exit 3 (no changes), got $code: $(cat "$SANDBOX/out")"
+[ "$(for_runs t)" = "$skill_run" ] || fail "--for-run: run.json's for_run is not $skill_run: $(for_runs t)"
+[ "$(jq -r .for_run "$SANDBOX/first-write" 2>/dev/null | tr -d '\r')" = "$skill_run" ] \
+  || fail "--for-run: not in run.json's first write: $(cat "$SANDBOX/first-write" 2>/dev/null)"
+rm -f "$SANDBOX/bin/ps"
+# Two runs with the same name and the same folder both carry it.
+code=0; from_sandbox --for-run "$skill_run" --name t "brief" "$W" || code=$?
+[ "$(for_runs t)" = "$skill_run"$'\n'"$skill_run" ] || fail "--for-run twice: not both runs carry $skill_run: $(for_runs t)"
+# Without the option run.json holds these fields and no other.
+code=0; from_sandbox --name no-for-run "brief" "$W" || code=$?
+cat "$W"/.git/remote-agent/*/run.json | jq -es '[.[] | select(.name == "no-for-run")] | length == 1 and (.[0] | keys) ==
+  ["caller", "claim_s", "ended", "exit_code", "first_event_s", "harness", "name", "pid", "pid_start", "run", "send_s",
+   "send_setup_s", "send_work_s", "setup_kb", "started", "state", "worktree"]' >/dev/null \
+  || fail "no --for-run: run.json's fields changed: $(cat "$W"/.git/remote-agent/*/run.json | grep no-for-run)"
+# A folder that does not exist (or is a file) is refused with exit 1 and one line on stderr, before a run folder is made.
+: >"$SANDBOX/a-file"
+for bad in "$SANDBOX/no-such-run" "$SANDBOX/a-file"; do
+  before="$(ls "$W/.git/remote-agent")"
+  code=0; from_sandbox --for-run "$bad" --name t "brief" "$W" || code=$?
+  [ "$code" = 1 ] || fail "--for-run $bad: wanted exit 1, got $code"
+  [ "$(cat "$SANDBOX/out")" = "remote-agent: --for-run needs an existing folder: $bad" ] \
+    || fail "--for-run $bad: not the one refusal line: $(cat "$SANDBOX/out")"
+  [ "$(ls "$W/.git/remote-agent")" = "$before" ] || fail "--for-run $bad: a run folder was made"
+  [ ! -e "$SANDBOX/calls" ] || fail "--for-run $bad: kubectl was called"
+done
+grep -q -- "--for-run" < <(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) || fail "--help does not list --for-run"
+
 # `remote-agent prune --older-than <Nd|Nh> [--dry-run] [dir]` removes the records older than the age, by run.json's
 # ended, else started, else the folder's mtime, in the common git dir and the old per-worktree locations; never a
 # live run. Records made by hand in a repo of their own.
