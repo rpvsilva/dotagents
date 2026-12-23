@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 Take a repo's tests to faster and better covered, as one PR. A fresh **test-tuner** subagent does the digging and the edits; you measure the **baseline** before it starts and **verify** its claims after, so the PR carries numbers you ran, not numbers it reported.
 
-Inputs: optional `--diff <ref>` to tune only the suites covering the files changed since `<ref>` (default: every suite).
+Inputs: optional `--diff <ref>` to tune only the suites covering the files changed since `<ref>` (default: every suite); `--budget <usd>`, what the run may spend ([Budget](../_shared/conventions.md#budget)).
 
 ## Steps
 

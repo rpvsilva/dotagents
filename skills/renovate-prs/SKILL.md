@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 Process every open Renovate PR: fix what is fixable, verify each locally and in CI, merge serially, report the rest as **blocked**.
 
+Input: nothing. Optional: `--budget <usd>`, what the run may spend ([Budget](../_shared/conventions.md#budget)).
+
 ## Steps
 
 1. **Learn the repo.** [Learn the rules](../_shared/conventions.md#learn-the-rules) with notes file `.agents/renovate-notes.md`, and use the identity for every `gh` call. Then find:

@@ -1,3 +1,5 @@
 {
-  "byline": { "shared": true }
+  "byline": { "shared": true },
+  "budget_usd": { "shared": true },
+  "budget_warn": { "shared": true }
 }
