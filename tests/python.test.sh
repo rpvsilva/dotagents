@@ -9,7 +9,13 @@
 set -euo pipefail
 
 # `<file> <folder>...`: the test folders whose code reads or runs <file> by path, so a change to it alone runs them too.
-READERS="adapters/claude/telemetry/extract.py evals evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry
+READERS="adapters/claude/telemetry/extract.py evals evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry skills/telemetry
+adapters/pi/telemetry/extract.py skills/telemetry
+adapters/opencode/telemetry/extract.py skills/telemetry
+adapters/codex/telemetry/extract.py skills/telemetry
+adapters/cursor/telemetry/extract.py skills/telemetry
+adapters/claude/telemetry/fixtures/spans.jsonl skills/telemetry
+adapters/claude/telemetry/fixtures/run-twice.jsonl skills/telemetry
 skills/telemetry/pricing.json evals evals/_runner evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry
 install.sh evals evals/_runner evals/_runner/adapters
 scripts/parts.sh evals evals/_runner evals/_runner/adapters tools/apm-study
