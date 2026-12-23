@@ -22,6 +22,7 @@ import price  # noqa: E402
 import report  # noqa: E402
 
 SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_FILE", "OPENCODE_SESSION_ID", "CODEX_THREAD_ID")
+HOME_ENV = ("XDG_DATA_HOME", "CODEX_HOME")
 MODEL = "claude-opus-5-5"
 OPUS = PRICING["models"][MODEL]
 
@@ -46,6 +47,8 @@ class Base(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         for name in SESSION_ENV:
+            os.environ.pop(name, None)
+        for name in HOME_ENV:
             os.environ.pop(name, None)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -78,10 +81,12 @@ class Base(unittest.TestCase):
         return json.loads(proc.stdout)
 
     # Remote runs, as remote-agent leaves them in <common git dir>/remote-agent/<run>/.
-    def remote_run(self, run, name="01-02", for_run=None, result=None, pid=None, state="done"):
+    def remote_run(self, run, name="01-02", for_run=None, result=None, pid=None, state="done", pid_start=None):
         folder = self.repo / ".git" / "remote-agent" / run
         folder.mkdir(parents=True)
         info = {"run": run, "name": name, "state": state, "pid": pid if pid is not None else 2 ** 22 + 12345}
+        if pid_start is not None:
+            info["pid_start"] = pid_start
         if for_run is not False:
             info["for_run"] = str(for_run or self.run_folder)
         (folder / "run.json").write_text(json.dumps(info), encoding="utf-8")
@@ -327,6 +332,60 @@ class Remote(Base):
         self.assertAlmostEqual(found["remote_usd"], 3.42)
         self.assertEqual(found["remote"]["agent-pruned"]["usd"], 0.42)
         self.assertEqual(found["unpriced"], [{"what": "remote run 01-05", "usd": None}])
+
+    def test_a_pruned_run_recorded_as_an_estimate_flags_the_total_and_is_named_unpriced(self):
+        self.record(remote={"agent-pruned": {"name": "01-03", "usd": 3.0, "basis": "estimate"},
+                            "agent-r": {"name": "01-04", "usd": 1.0, "basis": "result"},
+                            "agent-t": {"name": "01-05", "usd": 1.0, "basis": "tokens"}})
+        found = self.ok()
+        self.assertAlmostEqual(found["spent_usd"], 5.0)
+        self.assertTrue(found["estimated"])
+        self.assertEqual(found["unpriced"], [{"what": "remote run 01-03", "usd": 3.0}])
+
+    def test_a_pruned_run_recorded_as_result_or_tokens_is_not_flagged(self):
+        self.record(remote={"agent-r": {"name": "01-04", "usd": 1.0, "basis": "result"},
+                            "agent-t": {"name": "01-05", "usd": 1.0, "basis": "tokens"}})
+        found = self.ok()
+        self.assertEqual((found["estimated"], found["unpriced"]), (False, []))
+
+    def stub_ps(self, start):
+        """A `ps` first on PATH that prints START for any pid (nothing when START is empty)."""
+        bin_dir = self.tmp / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        stub = bin_dir / "ps"
+        stub.write_text(f"#!/bin/sh\n{'echo ' + repr(start) if start else 'exit 1'}\n", encoding="utf-8")
+        stub.chmod(0o755)
+        os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+
+    def test_a_live_pid_with_another_start_time_is_a_reused_pid_and_counts_as_gone(self):
+        self.stub_ps("Tue Jan  2 03:04:05 2026")
+        self.remote_run("agent-reused", name="03-04", state="running", pid=os.getpid(), pid_start="Mon Jan  1 00:00:00 1990")
+        self.record()
+        found = self.ok()
+        self.assertEqual((found["remote_running"], found["remote_gone"]), (0, 1))
+        self.assertEqual(found["unpriced"], [{"what": "remote run 03-04", "usd": None}])
+
+    def test_a_live_pid_with_the_same_start_time_is_still_running(self):
+        self.stub_ps("Tue Jan  2 03:04:05 2026")
+        self.remote_run("agent-same", state="running", pid=os.getpid(), pid_start="Tue Jan  2  03:04:05 2026")
+        self.record()
+        found = self.ok()
+        self.assertEqual((found["remote_running"], found["remote_gone"]), (1, 0))
+
+    def test_with_no_usable_ps_the_pid_alone_decides(self):
+        self.stub_ps("")
+        self.remote_run("agent-nops", state="running", pid=os.getpid(), pid_start="Mon Jan  1 00:00:00 1990")
+        self.record()
+        self.assertEqual(self.ok()["remote_running"], 1)
+
+    def test_a_null_pid_start_falls_back_to_the_pid_alone(self):
+        self.remote_run("agent-null", state="running", pid=os.getpid())
+        info = self.repo / ".git" / "remote-agent" / "agent-null" / "run.json"
+        data = json.loads(info.read_text())
+        data["pid_start"] = None
+        info.write_text(json.dumps(data))
+        self.record()
+        self.assertEqual(self.ok()["remote_running"], 1)
 
     def test_a_run_whose_result_is_gone_counts_at_the_recorded_figure(self):
         self.remote_run("agent-1", name="01-02")

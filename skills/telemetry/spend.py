@@ -161,7 +161,18 @@ def common_dir(repo):
     return path if path.is_absolute() else Path(repo) / path
 
 
-def alive(pid):
+def start_of(pid):
+    """The pid's start time as remote-agent wrote it (C locale, spaces squashed); "" when no ps prints one."""
+    try:
+        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, encoding="utf-8",
+                             env={**os.environ, "LC_ALL": "C"}, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return " ".join(out.split())
+
+
+def alive(pid, pid_start=None):
+    """Whether the run's process is still there: the same pid, and with a recorded start time the same start."""
     if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
         return False
     try:
@@ -170,6 +181,10 @@ def alive(pid):
         return False
     except OSError:
         return True
+    if isinstance(pid_start, str) and pid_start.strip():
+        now = start_of(pid)
+        if now:
+            return now == " ".join(pid_start.split())
     return True
 
 
@@ -205,13 +220,14 @@ def spend(record, run_folder, pricing):
                 add(agents, agent.get("tokensByModel"))
 
     remote, running, gone, gone_names, remote_tokens = {}, 0, 0, {}, {}
+    recorded_estimates = []
     folders = remote_folders(common_dir(record.get("repo")), run_folder)
     for run_id, folder in folders.items():
         info = read_json(folder / "run.json") or {}
         name = info.get("name")
         result = read_json(folder / "result.json")
         if result is None:
-            if alive(info.get("pid")):
+            if alive(info.get("pid"), info.get("pid_start")):
                 running += 1
             else:
                 gone += 1
@@ -230,6 +246,8 @@ def spend(record, run_folder, pricing):
             continue
         usd = kept.get("usd") if number(kept.get("usd")) else None
         remote[run_id] = {"name": kept.get("name"), "usd": usd, "basis": kept.get("basis") or "unknown"}
+        if remote[run_id]["basis"] == "estimate" and usd is not None:
+            recorded_estimates.append(run_id)
 
     for run_id, name in gone_names.items():
         remote.setdefault(run_id, {"name": name, "usd": None, "basis": "unknown"})
@@ -254,6 +272,8 @@ def spend(record, run_folder, pricing):
         if found["unpriced"]:
             remote[run_id]["basis"] = "estimate"
             unpriced += found["unpriced"]
+    for run_id in recorded_estimates:
+        unpriced.append({"what": f"remote run {remote[run_id].get('name') or run_id}", "usd": remote[run_id]["usd"]})
     for run_id, entry in remote.items():
         if entry["usd"] is None:
             unpriced.append({"what": f"remote run {entry.get('name') or run_id}", "usd": None})
