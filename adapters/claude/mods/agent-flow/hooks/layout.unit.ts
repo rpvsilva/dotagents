@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { emptyGraph, type FlowEvent, type Graph, MAIN, reduce, WAIT_MS } from './flow.ts'
-import { chart, type ChartOpts, fallback, FIT_HOLD_MS, FIT_MARGIN, GAP, noFallback, headerRow, needsRow, newTween, type Row, SW, TWEEN_MS, W } from './layout.ts'
+import { chart, type ChartOpts, fallback, FIT_HOLD_MS, FIT_MARGIN, GAP, noFallback, budgetRow, headerRow, needsRow, newTween, type Row, SW, TWEEN_MS, W } from './layout.ts'
 
 const T = 1_800_000_000_000
 const OPTS: ChartOpts = { columns: 160, lingerMs: 5000, squadMin: 4, motion: true, expanded: null }
@@ -203,4 +203,15 @@ test("a box carries its context gauge in its bottom border, coloured by how full
   assert.ok(lines(settled([...sq, ...reads], T + 2000).rows).some(l => /ctx avg 30% · max ▰▰▰▰▱▱ 60%/.test(l)))
   // No reading yet: a plain border.
   assert.ok(!lines(settled([spawn('b', T)], T + 2000).rows).some(l => l.includes('▱')))
+})
+
+test('the budget row shows the run\'s own figures, estimate when flagged, the phase once it is over; none without a record', () => {
+  const at = (budget: Graph['budget']) => run0({ ...emptyGraph(), budget })
+  const run0 = (g: Graph) => { const r = budgetRow(g); return r && text(r) }
+  assert.equal(run0(emptyGraph()), null)
+  assert.equal(at({ usd: 12.345678, budget: 25, estimated: false, phase: 'open' }), 'run $12.35 of $25.00 (49%)')
+  assert.equal(at({ usd: 12.345678, budget: 25, estimated: true, phase: 'open' }), 'run $12.35 of $25.00 (49%) estimate')
+  assert.equal(at({ usd: 25.1, budget: 25, estimated: false, phase: 'stopped' }), 'run $25.10 of $25.00 (100%) · stopped')
+  assert.equal(at({ usd: 3, budget: 25, estimated: false, phase: 'done' }), 'run $3.00 of $25.00 (12%) · done')
+  assert.equal(at({ usd: null, budget: 25, estimated: false, phase: 'open' }), null)
 })
