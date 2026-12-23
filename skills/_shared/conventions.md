@@ -19,6 +19,12 @@ The shared `byline` Setting says whose byline every commit, PR, issue, review, c
 
 Either way the identity the rules name (a bot account, an App) still posts it; the byline is about the text.
 
+## Budget
+
+The budget is what one run may spend, in USD: `--budget <usd>` when the human gave it, else the shared `budget_usd` Setting (`settings get <skill> budget_usd`). With neither, skip this section: check nothing, show nothing, write nothing. The shared `budget_warn` Setting is the fraction of it (default 0.9) at which a run warns.
+
+Nothing enforces the budget yet. A run with one set tells the human so at its start, then goes on.
+
 ## Subagents
 
 Start the named agent if your harness defines it, otherwise a general-purpose subagent told to follow the brief. Hand over the inputs the brief lists as **paths**, never summaries, so its read is not anchored on yours: the prompt is the brief's path, then one `<input>: <path>` line per input (the task, the run folder, the worktree, the report file), and never restates what those files hold. If your harness has no subagents, follow each brief yourself, one at a time, writing the same files.

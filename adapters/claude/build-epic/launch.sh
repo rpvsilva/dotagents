@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts Claude Code as the build-epic orchestrator with only what a run uses, then runs /build-epic.
-# Usage: build-epic <epic or issue> [--parallel N] [--explore] [--into <branch>] ...
+# Usage: build-epic <epic or issue> [--parallel N] [--explore] [--into <branch>] [--budget <usd>] ...
 # Every argument goes to /build-epic as it is. install.sh links this file to ~/.agents/bin/build-epic when build-epic
 # is installed for Claude. docs/build-epic-launcher.md has the measurements behind the choices below.
 #   - No MCP servers: none from any config and no claude.ai connectors. The orchestrator never calls one.

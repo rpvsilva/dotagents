@@ -9,8 +9,9 @@
 #        settings [--dir DIR] check
 # A section is a skill's name, `remote` (scripts/remote-agent.sh), or `shared` for the keys several skills read.
 # Declarations: skills/<skill>/settings.json, skills/_shared/settings.json (shared) and remote/settings.json; each key
-# has a kind (int with optional min and max, bool, string, enum with its choices, list of strings), a default (null:
-# unset), a meaning, and optionally `levels` (default both; e.g. ["machine"]) and `env` (the variable scripts read).
+# has a kind (int with optional min and max; number, a decimal with optional min and max, inclusive, and over, an
+# exclusive lower bound; bool, string, enum with its choices, list of strings), a default (null: unset), a meaning, and
+# optionally `levels` (default both; e.g. ["machine"]) and `env` (the variable scripts read).
 # A skill reads a shared key only by opting in with `"<key>": {"shared": true}` in its own Declaration.
 # Levels, strongest first: flag (the key's `env` variable, when set), repo (<git root of DIR>/.agents/settings.json),
 # machine (${XDG_CONFIG_HOME:-~/.config}/dotagents/settings.json), default. Within a Level, a skill's own entry for a
@@ -100,18 +101,26 @@ def describe($d):
   if $d.kind == "int" then "a whole number"
     + (if $d.min != null and $d.max != null then " from \($d.min) to \($d.max)"
        elif $d.min != null then " of at least \($d.min)" elif $d.max != null then " of at most \($d.max)" else "" end)
+  elif $d.kind == "number" then "a number"
+    + ([if $d.over != null then " over \($d.over)" else empty end,
+        if $d.min != null and $d.max != null then " from \($d.min) to \($d.max)"
+        elif $d.min != null then " of at least \($d.min)" elif $d.max != null then " at most \($d.max)" else empty end]
+       | join(" and"))
   elif $d.kind == "bool" then "true or false"
   elif $d.kind == "enum" then "one of: " + ($d.choices | join(", "))
   elif $d.kind == "list" then "a list of strings"
   else "a string" end;
 def kindok($d):
-  if $d.kind == "int" then type == "number" and . == floor and ($d.min == null or . >= $d.min) and ($d.max == null or . <= $d.max)
+  def bounded: ($d.min == null or . >= $d.min) and ($d.max == null or . <= $d.max);
+  if $d.kind == "int" then type == "number" and . == floor and bounded
+  elif $d.kind == "number" then type == "number" and ($d.over == null or . > $d.over) and bounded
   elif $d.kind == "bool" then type == "boolean"
   elif $d.kind == "enum" then . as $v | type == "string" and any($d.choices[]; . == $v)
   elif $d.kind == "list" then type == "array" and all(.[]; type == "string")
   else type == "string" end;
 def coerce($d; $s):
   (if $d.kind == "int" then (if ($s | test("^-?[0-9]+$")) then ($s | tonumber) else null end)
+   elif $d.kind == "number" then (if ($s | test("^-?[0-9]+(\\.[0-9]+)?$")) then ($s | tonumber) else null end)
    elif $d.kind == "bool" then {"true": true, "yes": true, "1": true, "false": false, "no": false, "0": false}[$s | ascii_downcase]
    elif $d.kind == "list" then $s | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))
    else $s end) as $v

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs scripts/settings.sh in a throwaway XDG_CONFIG_HOME and git repo: the Level order (flag > repo > machine >
 # default), a skill's own key over a shared one, validation on set, machine-only keys, and loud failure on bad
-# hand-edits. Uses the repo's real Declarations.
+# hand-edits. Uses the repo's real Declarations, and a throwaway copy of them for the `number` kind.
 # shellcheck disable=SC2015 # `a && b || fail`: fail only reports, so it may run when either check fails
 set -euo pipefail
 
@@ -13,6 +13,7 @@ fails=0
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 
 MACHINE="$SANDBOX/config/dotagents/settings.json"
+BIN="$REPO/scripts/settings.sh"
 R="$SANDBOX/repo"
 git init -q "$R"
 mkdir -p "$R/sub"
@@ -24,7 +25,7 @@ s() {
   while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
   (cd "$R/sub" && env -i HOME="$SANDBOX" PATH="$PATH" XDG_CONFIG_HOME="$SANDBOX/config" ${vars[@]+"${vars[@]}"} \
-    "$REPO/scripts/settings.sh" "$@") >"$SANDBOX/out" 2>"$SANDBOX/err"
+    "$BIN" "$@") >"$SANDBOX/out" 2>"$SANDBOX/err"
 }
 out() { cat "$SANDBOX/out"; }
 err() { cat "$SANDBOX/err"; }
@@ -82,6 +83,7 @@ refuse() {
 }
 refuse "below min" build-epic max_parallel 0 --machine
 refuse "not a number" build-epic max_parallel lots --machine
+refuse "a decimal for an int" build-epic max_parallel 2.5 --machine
 refuse "not a choice" remote backend k8s --machine
 refuse "not a bool" remote keep maybe --machine
 refuse "machine-only key" remote backend docker --repo
@@ -101,13 +103,6 @@ grep -q "one of: cluster, docker, ssh" "$SANDBOX/err" || fail "set enum: message
 code=0; s -- get build-epic max_paralel || code=$?
 [ "$code" = 2 ] || fail "get unknown key: exit $code, not 2"
 
-# --- A list from a comma-separated string, read back one item per line.
-s -- set to-epic labels 'needs triage, epic' --repo || fail "set list: exited non-zero: $(err)"
-jq -e '."to-epic".labels == ["needs triage", "epic"]' "$R/.agents/settings.json" >/dev/null || fail "set list: file holds $(cat "$R/.agents/settings.json")"
-expect to-epic labels $'needs triage\nepic'
-rm "$R/.agents/settings.json" "$MACHINE"
-
-# --- A bad hand-edit fails loudly, naming the file and key, instead of falling back to the default.
 loud() {
   local why="$1" file="$2" key="$3"; shift 3
   local code=0; s -- get "$@" || code=$?
@@ -116,8 +111,89 @@ loud() {
   file="${SANDBOX##*/}/${file#"$SANDBOX"/}"
   grep -qF "$file" "$SANDBOX/err" && grep -qF "$key" "$SANDBOX/err" || fail "get $* with $why: message does not name $file and $key: $(err)"
 }
+# --- The `number` kind, on a throwaway copy of the checkout's Declarations with keys of that kind added.
+COPY="$SANDBOX/checkout"
+(cd "$REPO" && for f in scripts/settings.sh skills/*/settings.json remote/settings.json; do
+  mkdir -p "$COPY/${f%/*}" && cp "$f" "$COPY/$f"
+done)
+# add_keys <file> <jq object>: adds the object's keys to a copied Declaration.
+add_keys() { jq --argjson new "$2" '. + $new' "$1" >"$SANDBOX/decl" && mv "$SANDBOX/decl" "$1"; }
+add_keys "$COPY/skills/_shared/settings.json" '{
+  "amount": {"kind": "number", "default": null, "over": 0, "env": "DOTAGENTS_TEST_AMOUNT", "meaning": "A test amount."},
+  "fraction": {"kind": "number", "default": 0.9, "over": 0, "max": 1, "meaning": "A test fraction."},
+  "ranged": {"kind": "number", "default": null, "min": 1, "max": 5, "meaning": "A test range."}}'
+add_keys "$COPY/skills/build-epic/settings.json" '{"amount": {"shared": true}, "fraction": {"shared": true}, "ranged": {"shared": true}}'
+BIN="$COPY/scripts/settings.sh"
+chmod +x "$BIN"
+mv "$MACHINE" "$SANDBOX/machine-before"
+
+# accepts <key> <value>: set takes it, the file holds a JSON number and get prints it back the same way.
+accepts() {
+  s -- set build-epic "$1" "$2" --machine || { fail "set $1 $2: refused: $(err)"; return; }
+  jq -e --arg k "$1" '."build-epic"[$k] | type == "number"' "$MACHINE" >/dev/null || fail "set $1 $2: file holds $(cat "$MACHINE")"
+  expect build-epic "$1" "$2"
+}
+# rejects <key> <value> <what it takes>: set refuses it, names the section, key and what it takes, and writes nothing.
+rejects() {
+  cp "$MACHINE" "$SANDBOX/before"
+  local code=0; s -- set build-epic "$1" "$2" --machine || code=$?
+  [ "$code" = 1 ] || fail "set $1 '$2': exit $code, not 1"
+  grep -qF "build-epic.$1: \"$2\" is not $3" "$SANDBOX/err" || fail "set $1 '$2': message: $(err)"
+  cmp -s "$SANDBOX/before" "$MACHINE" || fail "set $1 '$2': the machine file changed"
+}
+for v in 25 2.5 0.9; do accepts amount "$v"; done
+for v in 0 -1 abc '' 1e3; do rejects amount "$v" "a number over 0"; done
+accepts fraction 1
+rejects fraction 1.5 "a number over 0 and at most 1"
+accepts ranged 1
+accepts ranged 5
+rejects ranged 0.5 "a number from 1 to 5"
+rejects ranged 5.5 "a number from 1 to 5"
+
+# A bad value written by hand fails get, list and check, naming the file and key.
+for bad in '"25"' 0; do
+  echo "{\"amount\": $bad}" >"$MACHINE"
+  loud "a bad number ($bad)" "$MACHINE" amount build-epic amount
+  for cmd in "list build-epic" check; do
+    read -ra words <<<"$cmd"
+    code=0; s -- "${words[@]}" || code=$?
+    [ "$code" = 1 ] || fail "$cmd with a bad number ($bad): exit $code, not 1"
+    cat "$SANDBOX/out" "$SANDBOX/err" >"$SANDBOX/both"
+    grep -qF amount < <(grep -F "${MACHINE#"$SANDBOX"}" "$SANDBOX/both") || fail "$cmd with a bad number ($bad): $(cat "$SANDBOX/both")"
+  done
+done
+rm "$MACHINE"
+
+# list ends the meaning with the accepted values.
+s -- list build-epic || fail "list with number keys: exited non-zero: $(err)"
+for line in $'build-epic.amount\t\tdefault\tA test amount. (a number over 0)' \
+  $'build-epic.fraction\t0.9\tdefault\tA test fraction. (a number over 0 and at most 1)' \
+  $'build-epic.ranged\t\tdefault\tA test range. (a number from 1 to 5)'; do
+  grep -qxF "$line" "$SANDBOX/out" || fail "list: no line '$line' in: $(out)"
+done
+
+# The env variable is the flag Level of a number key, and env exports it.
+echo '{"amount": 25}' >"$MACHINE"
+s DOTAGENTS_TEST_AMOUNT=2.5 -- get build-epic amount; [ "$(out)" = 2.5 ] || fail "number env Level: printed '$(out)', not 2.5"
+code=0; s DOTAGENTS_TEST_AMOUNT=1e3 -- get build-epic amount || code=$?
+[ "$code" = 1 ] && grep -q DOTAGENTS_TEST_AMOUNT "$SANDBOX/err" || fail "bad number env value: exit $code, $(err)"
+s DOTAGENTS_TEST_AMOUNT=2.5 -- env shared || fail "env shared: exited non-zero: $(err)"
+grep -qxF "export DOTAGENTS_TEST_AMOUNT='2.5'" "$SANDBOX/out" || fail "env: the flag Level number not exported: $(out)"
+s -- env shared; grep -qxF "export DOTAGENTS_TEST_AMOUNT='25'" "$SANDBOX/out" || fail "env: the file's number not exported: $(out)"
+mv "$SANDBOX/machine-before" "$MACHINE"
+BIN="$REPO/scripts/settings.sh"
+
+# --- A list from a comma-separated string, read back one item per line.
+s -- set to-epic labels 'needs triage, epic' --repo || fail "set list: exited non-zero: $(err)"
+jq -e '."to-epic".labels == ["needs triage", "epic"]' "$R/.agents/settings.json" >/dev/null || fail "set list: file holds $(cat "$R/.agents/settings.json")"
+expect to-epic labels $'needs triage\nepic'
+rm "$R/.agents/settings.json" "$MACHINE"
+
+# --- A bad hand-edit fails loudly, naming the file and key, instead of falling back to the default.
 echo '{"max_parallel": "four"}' >"$MACHINE"
 loud "a string for an int" "$MACHINE" max_parallel build-epic max_parallel
+echo '{"max_parallel": 2.5}' >"$MACHINE"
+loud "a decimal for an int" "$MACHINE" max_parallel build-epic max_parallel
 echo '{"remote": {"backend": "k8s"}}' >"$MACHINE"
 loud "an unknown choice" "$MACHINE" remote.backend remote backend
 echo '{"max_parallel": ' >"$MACHINE"
@@ -203,6 +279,27 @@ s -- list; grep -q '^to-epic\.' "$SANDBOX/out" && fail "list installed: lists th
 rm -rf "$SANDBOX/.agents/skills"
 s -- list; grep -q '^to-epic\.labels' "$SANDBOX/out" && grep -q '^review-pr\.' "$SANDBOX/out" || fail "list with no ~/.agents/skills: not everything: $(out)"
 rm -rf "$SANDBOX/.agents" "$MACHINE"
+
+# --- The budget keys, on the real Declarations: shared by seven skills, unset by default, a skill's own entry wins.
+BUDGET_SKILLS="build-epic security-audit renovate-prs tune-tests review-pr to-epic fix-pr"
+for sk in $BUDGET_SKILLS; do
+  s -- get "$sk" budget_usd || fail "get $sk budget_usd: exited non-zero: $(err)"
+  [ -z "$(out)" ] || fail "get $sk budget_usd: printed '$(out)' with nothing set"
+  expect "$sk" budget_warn 0.9
+done
+s -- list build-epic
+grep -q $'^build-epic\.budget_usd\t\tdefault\t' "$SANDBOX/out" || fail "list: budget_usd not empty at default: $(out)"
+grep -q $'^build-epic\.budget_warn\t0.9\tdefault\t' "$SANDBOX/out" || fail "list: budget_warn not 0.9 at default: $(out)"
+code=0; s -- get address-review budget_usd || code=$?
+[ "$code" = 2 ] || fail "get address-review budget_usd: exit $code, not 2"
+s -- set shared budget_usd 25 --machine || fail "set shared budget_usd: $(err)"
+for sk in $BUDGET_SKILLS; do expect "$sk" budget_usd 25; done
+s -- set review-pr budget_usd 2.5 --repo || fail "set review-pr budget_usd --repo: $(err)"
+expect review-pr budget_usd 2.5
+expect build-epic budget_usd 25
+s DOTAGENTS_BUDGET_USD=5 -- list build-epic
+grep -q $'^build-epic\.budget_usd\t5\tflag\t' "$SANDBOX/out" || fail "list with DOTAGENTS_BUDGET_USD=5: not 5 at flag: $(out)"
+rm -rf "$MACHINE" "$R/.agents"
 
 [ "$fails" -eq 0 ] || { echo "settings.test.sh: $fails failure(s)"; exit 1; }
 echo "settings.test.sh: ok"
