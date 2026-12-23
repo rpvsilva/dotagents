@@ -82,15 +82,15 @@ pyexpect "the outer of nested folders" "skills/build-epic " skills/build-epic/te
 pyexpect "a file another folder reads" "evals evals/_baseline/402 skills/build-epic " skills/build-epic/plan_check.py
 pyexpect "a script another baseline imports" "evals/_baseline/16 evals/_baseline/402 " evals/_baseline/402/quality.py
 pyexpect "a hidden acceptance test" "evals/_baseline/16 " evals/_baseline/16/acceptance/accept_sync.py
-pyexpect "settings files the configure pilot reads" "evals " scripts/settings.sh skills/_shared/settings.json
+pyexpect "settings files the configure pilot reads" "evals skills/_shared " scripts/settings.sh skills/_shared/settings.json
 pyexpect "two folders" "adapters/claude/telemetry skills/telemetry " skills/telemetry/a.py adapters/claude/telemetry/b.json
 pyexpect "a .py in no folder" "$PYALL" skills/telemetry/a.py scripts/x.py
 pyexpect "a file Python tests read" "$PYALL" scripts/hooks/secret-patterns.txt
 pyexpect "a file no Python test reads is ignored" "skills/telemetry " docs/x.md skills/telemetry/a.py
 pyexpect "--all" "$PYALL" --all
-pyexpect "a file other folders' tests run by path" "adapters/claude/telemetry adapters/codex/telemetry adapters/cursor/telemetry adapters/opencode/telemetry adapters/pi/telemetry evals evals/_results evals/_runner/adapters skills/telemetry " \
+pyexpect "a file other folders' tests run by path" "adapters/claude/telemetry adapters/codex/telemetry adapters/cursor/telemetry adapters/opencode/telemetry adapters/pi/telemetry evals evals/_results evals/_runner/adapters skills/_shared skills/telemetry " \
   adapters/claude/telemetry/extract.py
-pyexpect "a file other folders' tests read by path" "adapters/codex/telemetry adapters/cursor/telemetry adapters/opencode/telemetry adapters/pi/telemetry evals evals/_results evals/_runner evals/_runner/adapters skills/telemetry " \
+pyexpect "a file other folders' tests read by path" "adapters/codex/telemetry adapters/cursor/telemetry adapters/opencode/telemetry adapters/pi/telemetry evals evals/_results evals/_runner evals/_runner/adapters skills/_shared skills/telemetry " \
   skills/telemetry/pricing.json
 # This repo's own suites.txt: a fixture a Python test reads selects python.test.sh, and its test folder.
 case " $(cd "$REPO" && tests/affected.sh -- evals/_runner/fixtures/cases/good/configure/minimal/case.json | tr '\n' ' ')" in
