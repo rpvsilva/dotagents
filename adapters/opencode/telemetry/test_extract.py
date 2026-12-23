@@ -8,7 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "extract.py"
@@ -111,8 +113,27 @@ def fill(db):
     db.assistant(ROOT, 90)
 
 
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_FILE", "OPENCODE_SESSION_ID", "CODEX_THREAD_ID")
+
+
+def iso(second):
+    return datetime.fromtimestamp(ms(second) / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def outputs(found):
+    """(the orchestrator's output tokens, {description: output tokens}) of a --spend report."""
+    def out(tokens):
+        return sum(t["output"] for t in tokens.values())
+    return out(found["tokensByModel"]), {a["description"]: out(a["tokensByModel"]) for a in found["subagents"]}
+
+
 class OpenCodeExtract(unittest.TestCase):
     def setUp(self):
+        patch = mock.patch.dict(os.environ)
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in SESSION_ENV:
+            os.environ.pop(name, None)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
@@ -123,7 +144,7 @@ class OpenCodeExtract(unittest.TestCase):
         db.close()
 
     def run_extract(self, *args, env=None, cwd=None):
-        environment = {k: v for k, v in os.environ.items() if k not in ("OPENCODE_SESSION_ID", "XDG_DATA_HOME")}
+        environment = {k: v for k, v in os.environ.items() if k != "XDG_DATA_HOME"}
         environment.update(HOME=str(self.home), **(env or {}))
         return subprocess.run([sys.executable, "-I", str(SCRIPT), "--cwd", str(cwd or self.home), *args],
                               capture_output=True, encoding="utf-8", env=environment)
@@ -231,6 +252,25 @@ class OpenCodeExtract(unittest.TestCase):
         proc = self.run_extract("--session", ROOT, "--skill", "build-epic")
         self.assertEqual(proc.returncode, 2)
         self.assertIn("to-epic", proc.stderr)
+
+    def test_spend_reads_the_window_and_the_subagents_started_in_it(self):
+        found = self.extract("--spend", "--since", iso(10), "--until", iso(25), env={"OPENCODE_SESSION_ID": ROOT})
+        self.assertEqual((found["sessionId"], found["tokens"]), (ROOT, True))
+        self.assertEqual(outputs(found), (10, {"read notes": 6, "dig": 1}))
+        self.assertEqual(outputs(self.extract("--spend", "--session", ROOT, "--since", iso(21)))[1], {})
+
+    def test_now_gives_a_typed_skills_start(self):
+        found = self.extract("--now", "--skill", "to-epic", "--session", ROOT)
+        self.assertEqual(found, {"sessionId": ROOT, "start": iso(1), "skill": "to-epic", "skillStart": iso(10)})
+
+    def test_now_gives_the_start_of_a_skill_whose_file_the_model_read(self):
+        db = Db(self.home / "read.db")
+        db.session("s2")
+        db.user("s2", 1, "turn my notes into an epic")
+        db.assistant("s2", 2, [("call_0", "read", {"path": "/u/.agents/skills/to-epic/SKILL.md"}, 1, "completed")])
+        db.close()
+        found = self.extract("--now", "--skill", "to-epic", "--db", str(self.home / "read.db"), "--session", "s2")
+        self.assertEqual((found["skill"], found["skillStart"]), ("to-epic", iso(2)))
 
 
 if __name__ == "__main__":
