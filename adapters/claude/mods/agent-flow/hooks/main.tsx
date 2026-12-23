@@ -5,9 +5,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
-import { type Agent, ctxColor, findAgent, fmtUsd, ink, TAB_FILL, ctxShare, emptyGraph, type FlowEvent, fmtTokens, gauge, MAIN, modelColor, modelLabel, printable, reduce, shownStatus, band, bandLines, summarize } from './flow.ts'
+import { type Agent, parseBudget, ctxColor, findAgent, fmtUsd, ink, TAB_FILL, ctxShare, emptyGraph, type FlowEvent, fmtTokens, gauge, MAIN, modelColor, modelLabel, printable, reduce, shownStatus, band, bandLines, summarize } from './flow.ts'
 import { addMessages, ago, backLabel, logText, EARLIER, filterCounts, FIRST_READ, goBack, type Item, type Kid, listItems, type Message, NO_LOG, openFrom, scrollLog, WAITING, windowLines } from './log.ts'
-import { bar, chart, spin, clock, counts as layoutCounts, fallback, headerRow, needsRow, newTween, noFallback, type Row, type Seg, TWEEN_MS } from './layout.ts'
+import { bar, chart, spin, clock, counts as layoutCounts, fallback, budgetRow, headerRow, needsRow, newTween, noFallback, type Row, type Seg, TWEEN_MS } from './layout.ts'
 import { isMoving } from './lifecycle.ts'
 import {
   applyLiveness,
@@ -73,7 +73,7 @@ const LOG_AFTER_END_MS = 5000
 const CHROME_ROWS = 11
 const logRows = (bodyRows: number, l: Log) => Math.max(3, bodyRows - CHROME_ROWS - (l.truncated ? 1 : 0))
 
-const graph = atom({ plugin: 'agent-flow', key: 'graph' } as const, emptyGraph(), { shape: 'graph-5' })
+const graph = atom({ plugin: 'agent-flow', key: 'graph' } as const, emptyGraph(), { shape: 'graph-6' })
 const NO_VIEW: View = { tab: 'chart', expanded: null, agentId: null, filter: 'all', groups: [], trail: [], origin: 'chart' }
 const view = atom({ plugin: 'agent-flow', key: 'view' } as const, NO_VIEW, { shape: 'view-4' })
 const log = atom({ plugin: 'agent-flow', key: 'log' } as const, NO_LOG, { shape: 'log-1' })
@@ -392,6 +392,46 @@ async function scanRemote($: EngineInterface, t: number): Promise<void> {
   }
 }
 
+/** What the budget files looked like at the last read, and when that was: they are read again only when they change. */
+let budgetKey: string | null = null
+let budgetAt = 0
+let pointerSeen: { key: string | null; folder: string | null } = { key: null, folder: null }
+
+/**
+ * Reads the session's budget pointer (`<common git dir>/skill-runs/<session id>.json`) and the record of its last run
+ * into the graph, at most every REMOTE_EVERY_MS and only when one of the two files changed. A missing, half-written or
+ * unknown-schema file shows no figure. Never throws.
+ */
+async function scanBudget($: EngineInterface, t: number): Promise<void> {
+  try {
+    if (t - budgetAt < REMOTE_EVERY_MS) return
+    budgetAt = t
+    const common = await commonDir($)
+    if (!common) return
+    sessionId ??= await $.session.id()
+    const pointer = `${common}/skill-runs/${sessionId}.json`
+    const pointerKey = await stamp($, pointer)
+    if (pointerKey !== pointerSeen.key) {
+      let runs: unknown = null
+      try {
+        if (pointerKey) runs = (JSON.parse((await text($, pointer)) ?? '') as { runs?: unknown }).runs
+      } catch {
+        // half written: no run
+      }
+      const last = Array.isArray(runs) ? runs[runs.length - 1] : null
+      pointerSeen = { key: pointerKey, folder: typeof last === 'string' && last ? last : null }
+    }
+    const folder = pointerSeen.folder
+    const key = `${pointerKey}|${folder ?? ''}|${folder ? await stamp($, `${folder}/budget.json`) : ''}`
+    if (key === budgetKey) return
+    budgetKey = key
+    const figure = folder ? parseBudget(await text($, `${folder}/budget.json`)) : null
+    await update($, graph, g => reduce(g, { kind: 'budget', at: t, budget: figure }))
+  } catch {
+    // no figure this time
+  }
+}
+
 function followLog($: EngineInterface): Promise<void> {
   logQueue = logQueue.then(() => readLog($))
   return logQueue
@@ -528,6 +568,7 @@ async function tick($: EngineInterface): Promise<void> {
     await writeBand($)
     await readCtx($, t)
     await scanRemote($, t)
+    await scanBudget($, t)
     const isDrawn = t - lastDraw < DRAWN_MS
     const isGliding = t - tween.t0 < TWEEN_MS
     const v = await read($, view)
@@ -1068,6 +1109,7 @@ export const register: Register = (on, options) => {
         {tabs}
         <Box flexDirection="column" alignItems="center" marginBottom={1}>
           {line(headerRow(g, t), -1)}
+          {budgetRow(g) && line(budgetRow(g)!, -3)}
           {line(needsRow(g, t), -2)}
         </Box>
         {body.map(line)}

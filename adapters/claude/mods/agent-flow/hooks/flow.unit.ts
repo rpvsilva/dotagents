@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { costSum, ctxColor, LIST_LAG_MS, fmtUsd, ctxShare, emptyGraph, fmtTokens, type FlowEvent, gauge, type Graph, ink, MAIN, MAX_AGENTS, modelColor, modelLabel, printable, reduce, shownStatus, band, bandLines, SPIN, summarize, WAIT_MS } from './flow.ts'
+import { parseBudget, costSum, ctxColor, LIST_LAG_MS, fmtUsd, ctxShare, emptyGraph, fmtTokens, type FlowEvent, gauge, type Graph, ink, MAIN, MAX_AGENTS, modelColor, modelLabel, printable, reduce, shownStatus, band, bandLines, SPIN, summarize, WAIT_MS } from './flow.ts'
 
 const T = 1_800_000_000_000
 const run = (evs: FlowEvent[], g: Graph = emptyGraph()) => evs.reduce(reduce, g)
@@ -216,4 +216,24 @@ test("the engine's agent list reopens an agent ended too early, ends one still s
   assert.equal(n.agents.some(a => a.id === 'a4'), false)
   // Nothing changed: the same graph back.
   assert.equal(reduce(n, listed(T + 1, ['a3', 'running'])), n)
+})
+
+const RECORD = { schema: 'skill-budget/v1', budget_usd: 25, spent_usd: 12.345678, estimated: false, phase: 'open' }
+
+test('a budget record gives its own figures; a missing, half-written, unknown-schema or budgetless one gives none', () => {
+  assert.deepEqual(parseBudget(JSON.stringify(RECORD)), { usd: 12.345678, budget: 25, estimated: false, phase: 'open' })
+  assert.equal(parseBudget(JSON.stringify({ ...RECORD, estimated: true }))!.estimated, true)
+  assert.equal(parseBudget(JSON.stringify({ ...RECORD, spent_usd: null }))!.usd, null)
+  for (const bad of [null, '', '{"schema": "skill-bud', '[]', 'null', JSON.stringify({ ...RECORD, schema: 'skill-budget/v2' }), JSON.stringify({ ...RECORD, budget_usd: 0 }), JSON.stringify({ ...RECORD, budget_usd: 'x' }), JSON.stringify({ ...RECORD, phase: 1 })]) {
+    assert.equal(parseBudget(bad), null, String(bad))
+  }
+})
+
+test('a budget event sets the graph\'s figure and clears it; the same figure keeps the same graph', () => {
+  const b = parseBudget(JSON.stringify(RECORD))
+  const g = run([{ kind: 'budget', at: T, budget: b }])
+  assert.deepEqual(g.budget, b)
+  assert.equal(run([{ kind: 'budget', at: T + 1, budget: parseBudget(JSON.stringify(RECORD)) }], g), g)
+  assert.equal(run([{ kind: 'budget', at: T + 2, budget: null }], g).budget, null)
+  assert.equal(emptyGraph().budget, null)
 })

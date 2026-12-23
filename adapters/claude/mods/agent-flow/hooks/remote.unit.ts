@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
 import { emptyGraph, type FlowEvent, type Graph, MAIN, reduce, withoutJson } from './flow.ts'
@@ -22,6 +23,7 @@ import {
   parseResult,
   parseRun,
   priceOf,
+  PRICES,
   remoteLog,
   remoteRun,
   resolvePath,
@@ -157,12 +159,24 @@ test("a transcript gives the context the run and each subagent used at its lates
   assert.deepEqual(g.agents.filter(a => a.remote).map(a => [a.ctx, a.window]), [[2142, 1_000_000], [330, 200_000]])
 })
 
-test('a model id finds its prices without its provider prefix, tag, date or version, else by a shorter id', () => {
+const TELEMETRY = new URL('../../../../../skills/telemetry/', import.meta.url)
+const readJson = (p: string) => JSON.parse(readFileSync(new URL(p, TELEMETRY), 'utf8'))
+
+test("PRICES is the claude- rows of the telemetry skill's pricing.json, no more, no fewer", () => {
+  const rows: Record<string, Record<string, number>> = readJson('pricing.json').models
+  const want = Object.fromEntries(
+    Object.entries(rows)
+      .filter(([name]) => name.startsWith('claude-'))
+      .map(([name, r]) => [name, [r.input, r.output, r.cacheRead, r.cacheWrite5m, r.cacheWrite1h]]),
+  )
+  assert.deepEqual(PRICES, want)
+})
+
+test("priceOf agrees with every name in the telemetry skill's model-names.json: a decoration is dropped, a version never shortened", () => {
+  const names: Record<string, string | null> = readJson('fixtures/model-names.json')
+  for (const [name, row] of Object.entries(names)) assert.deepEqual(priceOf(name), row === null ? null : PRICES[row] ?? null, name)
+  assert.equal(priceOf('claude-opus-5-1'), null)
   assert.deepEqual(priceOf('claude-opus-5-5'), [4, 20, 0.2, 5, 8])
-  assert.deepEqual(priceOf('us.anthropic.claude-opus-5-5-v1:0'), priceOf('claude-opus-5-5'))
-  assert.deepEqual(priceOf('claude-sonnet-5-5[1m]'), priceOf('claude-sonnet-5-5'))
-  assert.deepEqual(priceOf('claude-haiku-4-5-20251001'), priceOf('claude-haiku-4-5'))
-  assert.deepEqual(priceOf('claude-opus-5-1'), priceOf('claude-opus-5'))
   assert.equal(priceOf('gpt-5'), null)
   assert.equal(priceOf(null), null)
 })

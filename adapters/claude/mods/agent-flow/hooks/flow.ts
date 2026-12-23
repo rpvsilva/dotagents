@@ -1,10 +1,10 @@
 // The agent graph: what the session's agents are and how each stands, built from Claude Code's events by one pure
 // reducer. No `claude-code` import at run time: tested by flow.unit.ts under node --test.
 
-import type { Agent, Graph, Launch, Remote, Status } from './state.d.ts'
+import type { Agent, Graph, Launch, Remote, RunBudget, Status } from './state.d.ts'
 import { callerOf, type RemoteRun, type Task } from './remote.ts'
 
-export type { Agent, Graph, Launch, Remote, Status }
+export type { Agent, Graph, Launch, Remote, RunBudget, Status }
 
 export type FlowEvent =
   | { kind: 'spawn'; at: number; id: string; parent: string; type: string; desc: string; model: string | null; parentModel: string | null; toolUseId: string | null }
@@ -28,6 +28,8 @@ export type FlowEvent =
   | { kind: 'listed'; at: number; agents: Listed[] }
   /** The repo's runs of other sessions, as one scan found them (OTHERS_MAX newest): they replace the last list. */
   | { kind: 'others'; at: number; runs: RemoteRun[] }
+  /** The session's last budgeted run as its record reads now; null when there is none. */
+  | { kind: 'budget'; at: number; budget: RunBudget | null }
 
 /** An agent as `$.agent.list()` gives it: its id, status (AgentStatus), parent (absent: main), type, task and model. */
 export type Listed = { id: string; status: string; parent: string | null; type: string; desc: string; model: string | null }
@@ -55,7 +57,25 @@ export function emptyGraph(): Graph {
     lastTurn: null,
     launches: [],
     others: [],
+    budget: null,
   }
+}
+
+/** The figures of a budget record's text; null for text that is missing, half written, of another schema or without a budget. Never throws. */
+export function parseBudget(raw: string | null): RunBudget | null {
+  if (!raw) return null
+  let r: unknown
+  try {
+    r = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (typeof r !== 'object' || r === null) return null
+  const o = r as Record<string, unknown>
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+  const budget = n(o.budget_usd)
+  if (o.schema !== 'skill-budget/v1' || budget === null || budget <= 0 || typeof o.phase !== 'string') return null
+  return { usd: n(o.spent_usd), budget, estimated: o.estimated === true, phase: o.phase }
 }
 
 const isFinished = (a: Agent) => a.status !== 'running'
@@ -268,6 +288,11 @@ export function reduce(g: Graph, ev: FlowEvent): Graph {
         return was && JSON.stringify(was) === JSON.stringify(agent) ? was : agent
       })
       return others.length === g.others.length && others.every((a, i) => a === g.others[i]) ? g : { ...g, others }
+    }
+    case 'budget': {
+      const was = g.budget
+      if (was === ev.budget || (was && ev.budget && JSON.stringify(was) === JSON.stringify(ev.budget))) return g
+      return { ...g, budget: ev.budget }
     }
     case 'spawnFailed': {
       const a = g.agents.find(x => x.toolUseId === ev.toolUseId)

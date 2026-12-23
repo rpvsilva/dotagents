@@ -84,6 +84,17 @@ export type Launch = {
   runIds: string[]
 }
 
+/** The budget record's figures for a session's last run (`<run>/budget.json`, schema skill-budget/v1), as the run last read them. */
+export type RunBudget = {
+  /** Spent so far, in dollars; null when the record has no figure yet. */
+  usd: number | null
+  budget: number
+  /** Whether the record flags its figure as an estimate. */
+  estimated: boolean
+  /** The record's phase: `open`, `winding-down`, `stopped`, `done`... */
+  phase: string
+}
+
 export type Graph = {
   agents: Agent[]
   /** The main loop's turn count: 1 after the first prompt. */
@@ -96,6 +107,8 @@ export type Graph = {
   launches: Launch[]
   /** The repo's remote runs other sessions (or none recorded) started: listed in the Agents tab only, never on the chart. */
   others: Agent[]
+  /** The session's last budgeted run, from its budget record; null with no pointer, or no readable record. */
+  budget: RunBudget | null
 }
 
 /**
