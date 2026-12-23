@@ -23,7 +23,7 @@ from testlib import EvalSandbox  # noqa: E402
 FIXTURES = HERE / "fixtures" / "codex"
 MINIMAL = HERE.parent / "fixtures" / "cases" / "good" / "configure" / "minimal"
 CAPS = {"turns": 12, "secs": 300.0, "cost_usd": 1.5}
-MODEL = "gpt-5.1-codex"
+MODEL = "gpt-9.9-unpriced"
 PASS_TOKENS = {MODEL: {"input": 700, "output": 120, "cacheRead": 3500, "cacheWrite5m": 0, "cacheWrite1h": 0}}
 ROLLOUT = "sessions/2026/11/09/rollout-2026-11-09T10-00-00-{thread}.jsonl"
 
