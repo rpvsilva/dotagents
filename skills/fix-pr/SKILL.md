@@ -8,6 +8,10 @@ Take one PR (or a few coupled ones sharing a branch) from **red** to **green**: 
 
 Inputs: the PR number(s). Optional: `--budget <usd>`, what the run may spend ([Budget](../_shared/conventions.md#budget)). When an orchestrator started you, its message may also carry the branch, the repo's commands, and an **extra brief**: steps for its kind of PR (e.g. Renovate's lock regeneration). Rules in the extra brief and the Lessons in `.agents/fix-pr-notes.md` override the steps below.
 
+## Budget
+
+Only when the human started you. Started by another skill, or as the `pr-fixer` agent, you keep no budget and skip this section: you are in that case when your message names an orchestrator, or you were started as a subagent. Otherwise, follow [Budget](../_shared/conventions.md#budget): `budget.py start --name <PR> --skill fix-pr [--budget <usd>]` first (exit 4: give the human the line and end), and `budget.py check <run>` before each of steps 3 to 6. You start no subagent, so on winding down (exit 3) go on. Once spent (exit 4), stop before the next step and report the branch: what is committed, what is pushed, what still fails. Close with `budget.py close <run> done` or `budget`, and put `budget.py show <run>` in the report.
+
 ## Steps
 
 1. **Learn the repo.** [Learn the rules](../_shared/conventions.md#learn-the-rules) with notes file `.agents/fix-pr-notes.md`. Find the install, lint, test and build commands from the PR CI workflow and the manifest's scripts, unless you were given them. Done when you can name each command CI runs.
