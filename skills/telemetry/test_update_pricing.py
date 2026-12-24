@@ -80,6 +80,11 @@ class PriceCheck(unittest.TestCase):
         self.assertEqual(self.prices()["models"]["gpt-d"],
                          {"input": 2.5, "output": 10, "cacheRead": 1.25, "cacheWrite5m": 2.5, "cacheWrite1h": 2.5})
 
+    def test_keeps_a_non_claude_five_minute_cache_write_price_and_prices_one_hour_at_input(self):
+        self.check("gpt-5m-only", "--apply")
+        self.assertEqual(self.prices()["models"]["gpt-5m-only"],
+                         {"input": 2.5, "output": 10, "cacheRead": 1.25, "cacheWrite5m": 3, "cacheWrite1h": 2.5})
+
     def test_still_refuses_a_non_claude_entry_missing_input_output_or_cache_read(self):
         for model, field in (("gpt-no-input", "input_cost_per_token"), ("gpt-no-read", "cache_read_input_token_cost")):
             out = self.check(model, "--apply").stdout

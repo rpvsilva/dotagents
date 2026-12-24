@@ -91,6 +91,35 @@ else
   fail "real save: $saved never appeared"
 fi
 
+# A session with a budgeted run is saved with its `budgets`, read through the pointer in the repo's git dir; one
+# whose pointer is damaged is saved without, quietly.
+mkdir -p "$SANDBOX/budget-run" "$SANDBOX/proj/.git/skill-runs"
+jq -n '{skill: "build-epic", repo: "/secret", budget_usd: 25, warn_at: 0.9, enforced: true, phase: "spent",
+  spent_usd: 25.2, estimated: false, warnings: [{at: "t", spent_usd: 22.6, budget_usd: 25}], stops: []}' \
+  >"$SANDBOX/budget-run/budget.json"
+h="$(home budget)"
+t="$(transcript sess-budget)"
+jq -n --arg r "$SANDBOX/budget-run" '{runs: [$r]}' >"$SANDBOX/proj/.git/skill-runs/sess-budget.json"
+quiet "$h" "$(payload "$t")" "budget save"
+saved="$h/.agents/telemetry/sess-budget.json"
+if wait_for '[ -s "$saved" ]'; then
+  jq -e '.schemaVersion == 6 and (.budgets | length) == 1 and .budgets[0].phase == "spent"
+    and .budgets[0].budget_usd == 25 and (tostring | contains("/secret") | not)' "$saved" >/dev/null \
+    || fail "budget save: wrong budgets: $(jq -c .budgets "$saved")"
+else
+  fail "budget save: $saved never appeared"
+fi
+t="$(transcript sess-badptr)"
+echo '{not json' >"$SANDBOX/proj/.git/skill-runs/sess-badptr.json"
+quiet "$h" "$(payload "$t")" "damaged pointer save"
+saved="$h/.agents/telemetry/sess-badptr.json"
+if wait_for '[ -s "$saved" ]'; then
+  jq -e 'has("budgets") | not' "$saved" >/dev/null || fail "damaged pointer save: has budgets"
+else
+  fail "damaged pointer save: $saved never appeared"
+fi
+jq -e 'has("budgets") | not' "$SANDBOX/real/.agents/telemetry/sess-real.json" >/dev/null || fail "real save: has budgets"
+
 # A payload with .tool "pi" is measured by Pi's extractor (adapters/pi/telemetry/extract.py) on a Pi session file.
 h="$(home pi)"
 t="$SANDBOX/sessions/2026-12-11T20-40-00-000Z_sess-pi.jsonl"
