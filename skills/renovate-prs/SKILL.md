@@ -10,7 +10,7 @@ Input: nothing. Optional: `--budget <usd>`, what the run may spend ([Budget](../
 
 ## Steps
 
-0. **Start the budget** ([Budget](../_shared/conventions.md#budget)): `budget.py start --name <today's date, YYYY-MM-DD> --skill renovate-prs [--budget <usd>]`. Exit 4: give the human the line and end. A resume (the same date, or a later run the Budget section continues) lists the open PRs again in step 2, so merged ones are gone, and a unit already fixed and green goes straight to its merge in step 4.
+0. **Start the budget** ([Budget](../_shared/conventions.md#budget)): `budget.py start --name <today's date, YYYY-MM-DD> --skill renovate-prs [--budget <usd>]`. Exit 4: give the human the line and end. With a budget set, its `run=<folder>` line is the `<run>` of every later `check`, `close` and `show` below. A resume (the same date, or a later run the Budget section continues) lists the open PRs again in step 2, so merged ones are gone, and a unit already fixed and green goes straight to its merge in step 4.
 
 1. **Learn the repo.** [Learn the rules](../_shared/conventions.md#learn-the-rules) with notes file `.agents/renovate-notes.md`, and use the identity for every `gh` call. Then find:
    - **Toolchain**: package manager(s) and lock file(s), from the files at the root (see [Package managers](#package-managers)). Note local vs CI runtime versions (the CI workflow pins them).

@@ -10,7 +10,7 @@ Inputs: the PR number(s). Optional: `--budget <usd>`, what the run may spend ([B
 
 ## Budget
 
-Only when the human started you. Started by another skill, or as the `pr-fixer` agent, you keep no budget and skip this section: you are in that case when your message names an orchestrator, or you were started as a subagent. Otherwise, follow [Budget](../_shared/conventions.md#budget): `budget.py start --name <PR> --skill fix-pr [--budget <usd>]` first (exit 4: give the human the line and end), and `budget.py check <run>` before each of steps 3 to 6. You start no subagent, so on winding down (exit 3) go on. Once spent (exit 4), stop before the next step and report the branch: what is committed, what is pushed, what still fails. Close with `budget.py close <run> done` or `budget`, and put `budget.py show <run>` in the report.
+Only when the human started you. Started by another skill, or as the `pr-fixer` agent, you keep no budget and skip this section: you are in that case when your message names an orchestrator, or you were started as a subagent. Otherwise, follow [Budget](../_shared/conventions.md#budget): `budget.py start --name <PR> --skill fix-pr [--budget <usd>]` first (exit 4: give the human the line and end; with a budget set, its `run=<folder>` line is the `<run>` of every `check`, `close` and `show` below), and `budget.py check <run>` before each of steps 3 to 6. You start no subagent, so on winding down (exit 3) go on. Once spent (exit 4), stop before the next step and report the branch: what is committed, what is pushed, what still fails. Close with `budget.py close <run> done` or `budget`, and put `budget.py show <run>` in the report.
 
 ## Steps
 
