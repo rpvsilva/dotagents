@@ -19,6 +19,10 @@ message is its output object, which `remote-agent` brings back.
   `<run>/prompts/<id>-<n>-output.json` (kept even after the next run writes `reports/<id>.json`) and named by the
   `reissue` input.
 
+With a budget the run has warned or spent (`budget.json`'s phase is not `open`), no prompt is written, for any of these
+flags: it prints `FAIL <id> budget` and sets `Held: budget` on the task, which `next.py` then leaves alone while the
+budget holds. A prompt written once the phase is `open` again clears that mark.
+
 The prompt goes to `<run>/prompts/<id>-<n>.md`, `<n>` one past the last. Prints
 `OK <id> local prompt=<file> agent=<agent>`, or `OK <id> remote prompt=<file> args=<arguments>`: the arguments to
 give the dispatch command (`--name`, `--agent`, each `--attach`, `@<file>` and the worktree), shell-quoted.
@@ -31,7 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from steplib import core, decisions, taskwt  # noqa: E402
+from steplib import budget, core, decisions, runfolder, taskwt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "_shared" / "protocol"))
 import protocol  # noqa: E402
@@ -63,6 +67,12 @@ def step(ctx):
     opts = options(ctx.args)
     if opts["sync"] and opts["remote"]:
         raise core.Fail("sync-remote")
+    marked = runfolder.task_file(ctx.run_dir, ctx.id)
+    if budget.phase_of(budget.load(ctx.run_dir)) != budget.OPEN:
+        runfolder.set_header(marked, "Held", "budget")
+        raise core.Fail("budget")
+    if runfolder.get(marked, "Held"):
+        runfolder.set_header(marked, "Held", "none")
     task = taskwt.Task(ctx)
     agent = protocol.schema("implementer")["agent"]
     run = ctx.run_dir

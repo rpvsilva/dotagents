@@ -2,6 +2,10 @@
 
 `next.py <run> --go`, `--wait` and `--returned <TT-NN>` run `start`, `dispatch`, `finish` and `merge` themselves and print each script's line; the sections below say what those lines mean and what to do on a `FAIL`. Run a script yourself only when `next.py` without `--go` names its action.
 
+## When the budget holds
+
+After `next.py` prints the budget's warning line, no `start`, `dispatch`, `review` or `ship review` line comes, and `--go` prepares no agent or remote run: a returned task is still recorded (`--returned`), finished and merged, and the ticket PR opened and merged, until the budget is reached; then only `finish` and `ship post` lines remain, with no merge, no Checks run and no PR opened. `task_prompt.py` refuses a resolver, a `--failure` retry, a `--reissue` or a `--cap` retry then (`FAIL <TT-NN> budget`) and marks the task `Held: budget`: leave it, and start no agent for it; `next.py` gives it no `finish`, `merge` or `wait` line while the budget holds, and a resume with a higher budget picks it up. Never start a review-fixes task or a resolver by hand while the budget holds. `report run budget` is the last line: the run is over for now.
+
 ## `start <TT>`
 
 `start_ticket.py <run> <TT>` makes the ticket's branch (its `Branch` line) from the run's base, here and on origin, sets it `building` and marks its issues started: the `in progress` label, assigned to the human (`OK TT building branch=<b> base=<sha7>`). With `started=manual` on its line (the `in_progress` Setting names a project field, or another tracker), mark the issues started yourself as that Setting says. `FAIL TT push` leaves it `ready`.

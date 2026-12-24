@@ -24,6 +24,35 @@ from pathlib import Path
 from steplib import core
 
 SCRIPTS = Path(__file__).resolve().parent
+REPO_SETTINGS = SCRIPTS.parents[2] / "scripts" / "settings.sh"
+
+
+def _isolate_settings():
+    """Every test that reaches a script's `settings` lookup (`corecmd.path`) runs this checkout's `scripts/settings.sh`,
+    never the machine's (which may link to another checkout with other Declarations): a process-wide `HOME` holding
+    only a `.agents/bin/settings` link to it, and the same shim first on `PATH`. A test that sets its own `HOME` still
+    finds it on `PATH`."""
+    home = Path(tempfile.mkdtemp(prefix="testkit-home-"))
+    atexit.register(shutil.rmtree, home, ignore_errors=True)
+    shim = home / ".agents" / "bin" / "settings"
+    shim.parent.mkdir(parents=True)
+    shim.write_text(f'#!/bin/sh\nexec bash {shlex.quote(str(REPO_SETTINGS))} "$@"\n', encoding="utf-8")
+    shim.chmod(0o755)
+    os.environ["HOME"] = str(home)
+    for declared in SCRIPTS.parents[2].glob("**/settings.json"):  # a Setting's env var: the caller's value never leaks in
+        if "node_modules" in declared.parts or ".git" in declared.parts:
+            continue
+        try:
+            decls = json.loads(declared.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for d in decls.values() if isinstance(decls, dict) else ():
+            if isinstance(d, dict) and isinstance(d.get("env"), str):
+                os.environ.pop(d["env"], None)
+    os.environ["PATH"] = str(shim.parent) + os.pathsep + os.environ.get("PATH", "")
+
+
+_isolate_settings()
 
 STUB_GH = r'''#!{python} -IS
 import os, sys

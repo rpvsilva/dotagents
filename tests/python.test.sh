@@ -29,6 +29,7 @@ skills/build-epic/scripts/resume.py evals/_baseline/402
 evals/_baseline/402/quality.py evals/_baseline/402 evals/_baseline/16
 scripts/settings.sh evals skills/_shared
 skills/_shared/settings.json evals skills/_shared
+skills/_shared/budget.py skills/build-epic/scripts
 skills/build-epic/settings.json evals skills/_shared
 docs/evals.md evals evals/_runner
 skills/telemetry/spend.py skills/_shared
