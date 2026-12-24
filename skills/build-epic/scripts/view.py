@@ -14,7 +14,9 @@ the approval cost and the Authorizations.
 `skills/_shared/protocol/render.py`.
 `report`: the run's final report: `status.py --report`, every `blocked` task with its `why`, every `claimed` ticket
 with who claimed it, then every follow-up of every agent output (`reports/*.json`, `reviews/*.json`), owner-doc
-patches included, grouped by the output it came from.
+patches included, grouped by the output it came from. A run with a budget record opens with `## Budget`
+(`budget.py show`'s block), `## Done` (merged tickets, done tasks) and `## Left` (the rest, each with the step it
+stopped at: a ticket's `next:`, a task's status, or the setup step of a run with no ticket yet); with none, as before.
 Prints the Markdown and exits 0, or `FAIL <id> <reason>` and exits 1.
 """
 import json
@@ -30,7 +32,7 @@ sys.path.insert(0, str(HERE.parents[1] / "_shared" / "protocol"))
 import protocol  # noqa: E402
 import render as protocol_render  # noqa: E402
 import status  # noqa: E402
-from steplib import runfolder  # noqa: E402
+from steplib import budget, decisions, runfolder  # noqa: E402
 
 
 def title(text):
@@ -105,11 +107,52 @@ def role_of(path):
     return "implementer"
 
 
+def plan_step(run):
+    """The setup step a run with no ticket stopped at (`init run`, `plan A`, `explore <area>`, ...), as `next.py`
+    prints it, or None."""
+    import next as nxt
+    try:
+        lines = nxt.plan_action(run, decisions.load(run), 1)
+    except Exception:  # noqa: BLE001 - a half-written plan: the report still prints
+        return None
+    return lines[0].split("  (")[0] if lines else None
+
+
+def budget_block(run, r):
+    """The report's opening block for a run with a budget record: `budget.py show`'s lines, then what is done and what
+    is left, each with the step it stopped at. [] when the run has no record."""
+    if budget.load(run) is None:
+        return []
+    shown = subprocess.run([sys.executable, "-I", str(budget.SHARED), "show", str(run)],
+                           capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.rstrip()
+    if not shown:
+        return []
+    done, left = [], []
+    for tt in sorted(r.tickets, key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0, n)):
+        ident, _, text = r.tickets[tt]
+        if r.status(text) == "merged":
+            done.append(f"- ticket {ident} merged: {title(text)}")
+        else:
+            left.append(f"- ticket {ident} {r.status(text)}, next: {r.next(tt)}: {title(text)}")
+        for tid, _, ttext in r.tasks.get(tt, {}).values():
+            if r.status(ttext) == "done":
+                done.append(f"  - task {tid} done")
+            else:
+                mark = (runfolder.header(ttext, "Held") or "").strip()
+                held = {"budget": " (held: budget)", "reissue": " (waiting to be started again)"}.get(mark, "")
+                left.append(f"  - task {tid} {r.status(ttext)}{held}")
+    if not r.tickets:
+        step = plan_step(run)
+        left.append(f"- the plan: stopped at `{step}`" if step else "- the plan: nothing started")
+    return ["## Budget", "", shown, "", "## Done", ""] + (done or ["- nothing yet"]) \
+        + ["", "## Left", ""] + (left or ["- nothing"]) + [""]
+
+
 def report(run):
     table = subprocess.run([sys.executable, "-I", str(HERE / "status.py"), str(run), "--report"],
                            capture_output=True, text=True).stdout.rstrip()
     r = status.Run(run)
-    out = ["# Run report", "", table]
+    out = ["# Run report", ""] + budget_block(run, r) + [table]
     stuck = [f"- task {i} {s}: {why}" for tt in r.tickets for i, s, why in r.stuck(tt)]
     claimed = [f"- ticket {ident} claimed by {runfolder.header(text, 'Claimed by') or 'another developer'}"
                for ident, _, text in r.tickets.values() if r.status(text) == "claimed"]

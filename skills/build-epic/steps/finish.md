@@ -4,6 +4,12 @@
 
 `clean.py <run>` once no task is `in-progress` (it refuses while one is): it removes every worktree under `worktrees/`, the run's local task branches, and the `in progress` and `blocked` labels from the issues the run closed (`OK run clean <n> removed`). Keep the run folder.
 
+## `report run budget`
+
+The budget holds back what is left, nothing is running and nothing waits to be recorded. Run `budget.py close <run> budget` (`../../_shared/budget.py`, from the repo's folder), `status.py <run> --write`, then give the human `view.py <run> report` as printed: it opens with the budget's block (the stop reason, the final spend, how to resume), then what is done and what is left, each with the step it stopped at. Do not clean the run, and ask the human nothing. A resume is `/build-epic <same epic> --budget <more>`: [SKILL.md](../SKILL.md#run-folder) says what `resume.py` does with it.
+
+When the run ends with `report run` (or `report run stuck`) instead, run `budget.py close <run> done` first: it measures a last time and ends the run, and prints nothing when there is no record.
+
 ## `report run [stuck]`
 
 `stuck`: what is left is `blocked`, or waits on a `blocked`, `claimed` or `in-review` ticket; each ticket branch keeps every merged task, and a later run resumes from there.

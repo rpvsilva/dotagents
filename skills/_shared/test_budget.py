@@ -191,14 +191,39 @@ class Stretch(Base):
 
 
 class Tool(Base):
-    def test_the_flag_beats_the_record_and_the_record_beats_the_session_variables(self):
+    def test_a_record_holds_one_tool_and_another_tool_exits_2_naming_it_and_changes_nothing(self):
         self.in_session("s1")
         self.assertEqual(self.start("--budget", "25", "--tool", "cursor").returncode, 0)
-        self.assertEqual(self.record()["tool"], "cursor")
-        # the record's tool is kept when no flag is given, though the session says claude
+        before = (self.run_folder / "budget.json").read_bytes()
+        for args in (("--budget", "26"), ("--budget", "26", "--tool", "claude")):
+            proc = self.start(*args)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertEqual(len(proc.stderr.strip().splitlines()), 1)
+            self.assertIn("cursor", proc.stderr)
+        proc = self.check()
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("cursor", proc.stderr)
+        self.assertEqual((self.run_folder / "budget.json").read_bytes(), before)
+        self.assertEqual(self.start("--budget", "26", "--tool", "cursor").returncode, 0)
+
+    def test_with_the_setting_unset_start_from_another_tool_exits_2_and_changes_nothing(self):
+        (self.repo / ".agents").mkdir()
+        settings = self.repo / ".agents" / "settings.json"
+        settings.write_text(json.dumps({"budget_usd": 25}), encoding="utf-8")
+        self.in_session("s1")
+        self.assertEqual(self.start().returncode, 0)
+        saved = (self.run_folder / "budget.json").read_bytes()
+        settings.unlink()
+        proc = self.start("--tool", "codex")
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn("claude", proc.stderr)
+        self.assertEqual((self.run_folder / "budget.json").read_bytes(), saved)
+
+    def test_with_no_session_variable_the_records_tool_is_kept(self):
+        self.in_session("s1")
+        self.assertEqual(self.start("--budget", "25").returncode, 0)
+        del os.environ["CLAUDE_CODE_SESSION_ID"]
         self.assertEqual(self.start("--budget", "26").returncode, 0)
-        self.assertEqual(self.record()["tool"], "cursor")
-        self.assertEqual(self.start("--budget", "26", "--tool", "claude").returncode, 0)
         self.assertEqual(self.record()["tool"], "claude")
 
     def test_each_tools_session_variable_names_the_tool(self):
@@ -414,7 +439,7 @@ class Check(Base):
         (self.run_folder / "budget.json").write_text(json.dumps(record), encoding="utf-8")
         (self.home / ".claude").rename(self.home / ".claude-gone")
         proc = self.check()
-        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.returncode, 3, proc.stderr)  # the phase is kept, and the exit code is its own
         self.assertEqual(len(proc.stdout.strip().splitlines()), 1)
         self.assertIn("stale:", proc.stdout)
         self.assertIn("winding", proc.stdout)
@@ -424,7 +449,7 @@ class Check(Base):
         self.assertTrue(after["stale"])
         # and a later good read clears it
         (self.home / ".claude-gone").rename(self.home / ".claude")
-        self.assertEqual(self.check().returncode, 0)
+        self.assertEqual(self.check().returncode, 3)
         self.assertIsNone(self.record()["stale"])
 
     def test_a_returned_remote_runs_figure_is_copied_into_the_record_and_survives_pruning(self):
@@ -525,5 +550,538 @@ class Concurrent(Base):
         self.assertEqual([s["session"] for s in record["stretches"]], ["s1", "s2"])
 
 
+class PolicyBase(Base):
+    """Helpers for the phase and resume tests; it holds no test."""
+
+    def run_at(self, usd, budget="25", entries=None, **kw):
+        """A started run whose spend is the remote run's `usd` plus the few cents of the orchestrator's one turn."""
+        self.in_session("s1", entries or [*invoke(0), turn(1)])
+        proc = self.start("--budget", budget, *kw.get("args", ()))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        if usd:
+            self.remote_run(f"agent-{usd}", {"total_cost_usd": usd, "harness": "claude"})
+
+
+class Policy(PolicyBase):
+    """Phases, closing and the report block."""
+
+    def test_below_the_warning_point_check_exits_0_and_the_phase_stays_open(self):
+        self.run_at(20)
+        proc = self.check()
+        self.assertEqual((proc.returncode, self.record()["phase"]), (0, "open"))
+        self.assertTrue(proc.stdout.startswith("OK budget open"), proc.stdout)
+
+    def test_at_the_warning_point_the_phase_is_winding_exit_3_and_only_the_first_call_prints_the_line(self):
+        self.run_at(22.55)
+        first = self.check()
+        self.assertEqual(first.returncode, 3, first.stderr)
+        self.assertRegex(first.stdout, r"^Budget: \$22\.\d\d of \$25\.00 spent \(90%\)\. No new subagent or remote run "
+                                       r"starts; those running finish\.\n$")
+        self.assertEqual(self.record()["phase"], "winding")
+        self.assertEqual(len(self.record()["warnings"]), 1)
+        self.assertEqual(self.record()["warnings"][0]["budget_usd"], 25)
+        later = self.check()
+        self.assertEqual(later.returncode, 3)
+        self.assertNotIn("Budget:", later.stdout)
+        self.assertTrue(later.stdout.startswith("OK budget winding"), later.stdout)
+        self.assertEqual(len(self.record()["warnings"]), 1)
+
+    def test_at_the_budget_the_phase_is_spent_and_exit_4(self):
+        self.run_at(25.5)
+        proc = self.check()
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        self.assertEqual(self.record()["phase"], "spent")
+        self.assertEqual(len(proc.stdout.strip().splitlines()), 1)
+        self.assertRegex(proc.stdout, r"^Budget: \$25\.\d\d of \$25\.00 spent \(10\d%\)")
+        again = self.check()
+        self.assertEqual(again.returncode, 4)
+        self.assertTrue(again.stdout.startswith("OK budget spent"), again.stdout)
+
+    def test_one_step_from_under_the_warning_point_to_over_the_budget_prints_a_single_line(self):
+        self.run_at(5)
+        self.assertEqual(self.check().returncode, 0)
+        self.remote_run("agent-big", {"total_cost_usd": 30, "harness": "claude"})
+        proc = self.check()
+        self.assertEqual(proc.returncode, 4)
+        self.assertEqual(len(proc.stdout.strip().splitlines()), 1)
+        self.assertEqual(self.record()["phase"], "spent")
+
+    def test_with_a_warning_point_of_1_the_warning_and_the_budget_are_the_same_point(self):
+        os.environ["DOTAGENTS_BUDGET_WARN"] = "1"
+        self.run_at(24)
+        self.assertEqual(self.check().returncode, 0)
+        self.remote_run("agent-more", {"total_cost_usd": 2, "harness": "claude"})
+        proc = self.check()
+        self.assertEqual(proc.returncode, 4)
+        self.assertEqual(len(proc.stdout.strip().splitlines()), 1)
+        self.assertEqual(self.record()["warnings"], [])
+
+    def test_a_spend_that_cannot_be_read_never_moves_the_phase(self):
+        self.run_at(0)
+        self.assertEqual(self.check().returncode, 0)
+        (self.home / ".claude").rename(self.home / ".claude-gone")
+        proc = self.check()
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("stale:", proc.stdout)
+        self.assertEqual(self.record()["phase"], "open")
+
+    def test_close_budget_measures_again_records_the_stop_and_closes_the_stretch_and_twice_changes_nothing(self):
+        self.run_at(22.55)
+        self.check()
+        self.remote_run("agent-late", {"total_cost_usd": 3, "harness": "claude"})
+        proc = self.budget("close", str(self.run_folder), "budget")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        record = self.record()
+        self.assertEqual(record["phase"], "stopped")
+        self.assertGreaterEqual(record["spent_usd"], 25.5)
+        self.assertEqual(len(record["stops"]), 1)
+        self.assertEqual((record["stops"][0]["reason"], record["stops"][0]["spent_usd"], record["stops"][0]["budget_usd"]),
+                         ("budget", record["spent_usd"], 25))
+        self.assertIsNotNone(record["stretches"][-1]["to"])
+        self.assertEqual(len(record["warnings"]), 1)
+        saved = (self.run_folder / "budget.json").read_bytes()
+        self.assertEqual(self.budget("close", str(self.run_folder), "budget").returncode, 0)
+        self.assertEqual(self.budget("close", str(self.run_folder), "done").returncode, 0)
+        self.assertEqual((self.run_folder / "budget.json").read_bytes(), saved)
+
+    def test_close_done_ends_the_run_with_no_stop_and_twice_changes_nothing(self):
+        self.run_at(1)
+        self.assertEqual(self.budget("close", str(self.run_folder), "done").returncode, 0)
+        record = self.record()
+        self.assertEqual((record["phase"], record["stops"]), ("done", []))
+        self.assertIsNotNone(record["stretches"][-1]["to"])
+        saved = (self.run_folder / "budget.json").read_bytes()
+        self.assertEqual(self.budget("close", str(self.run_folder), "done").returncode, 0)
+        self.assertEqual((self.run_folder / "budget.json").read_bytes(), saved)
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_close_with_no_record_prints_nothing(self):
+        proc = self.budget("close", str(self.run_folder), "budget")
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, "", ""))
+
+    def test_show_prints_the_stop_the_final_spend_and_how_to_resume(self):
+        self.run_at(22.55)
+        self.check()
+        self.budget("close", str(self.run_folder), "budget")
+        proc = self.budget("show", str(self.run_folder))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        spent = self.record()["spent_usd"]
+        self.assertIn("stopped, reason: budget", proc.stdout)
+        self.assertIn(f"Spent: ${spent:.2f} of $25.00", proc.stdout)
+        self.assertIn("final", proc.stdout)
+        # an amount over the spend divided by the warning point (0.9)
+        amount = int(re.search(r"--budget (\d+)", proc.stdout).group(1))
+        self.assertGreater(amount * 0.9, spent)
+        self.assertLessEqual((amount - 1) * 0.9, spent)
+        self.assertNotIn("Estimate:", proc.stdout)
+        self.assertNotIn("Stale:", proc.stdout)
+
+    def test_show_flags_an_estimate_a_stale_figure_and_a_budget_that_was_not_enforced(self):
+        self.run_at(0, entries=[*invoke(0), turn(1, model="gpt-unpriced-9")])
+        self.check()
+        out = self.budget("show", str(self.run_folder)).stdout
+        self.assertIn("Estimate: gpt-unpriced-9", out)
+        (self.home / ".claude").rename(self.home / ".claude-gone")
+        self.check()
+        self.assertIn("Stale:", self.budget("show", str(self.run_folder)).stdout)
+        other = self.tmp / "cursor-run"
+        self.budget("start", str(other), "--skill", SKILL, "--budget", "5", "--tool", "cursor")
+        out = self.budget("show", str(other)).stdout
+        self.assertIn("Not enforced: cursor reports no tokens", out)
+
+    def test_show_with_no_record_prints_nothing(self):
+        proc = self.budget("show", str(self.run_folder))
+        self.assertEqual((proc.returncode, proc.stdout, proc.stderr), (0, "", ""))
+
+    def test_show_measures_nothing(self):
+        self.run_at(22.55)
+        before = (self.run_folder / "budget.json").read_bytes()
+        self.budget("show", str(self.run_folder))
+        self.assertEqual((self.run_folder / "budget.json").read_bytes(), before)
+
+
+class Resume(PolicyBase):
+    def stopped(self, usd=23.5, budget="25"):
+        self.run_at(usd, budget)
+        self.check()
+        self.assertEqual(self.budget("close", str(self.run_folder), "budget").returncode, 0)
+
+    def test_a_new_budget_beats_the_recorded_flag_which_beats_the_setting(self):
+        os.environ["DOTAGENTS_BUDGET_USD"] = "9"
+        self.in_session("s1")
+        self.assertEqual(self.start("--budget", "25").returncode, 0)
+        # the recorded flag, though the Setting now says 9
+        self.assertEqual(self.start().returncode, 0)
+        self.assertEqual((self.record()["budget_usd"], self.record()["source"]), (25, "flag"))
+        self.assertEqual(self.start("--budget", "40").returncode, 0)
+        self.assertEqual(self.record()["budget_usd"], 40)
+
+    def test_a_budget_that_came_from_a_setting_is_read_again_and_an_unset_one_turns_the_budget_off(self):
+        self.in_session("s1")
+        repo_settings = self.repo / ".agents"
+        repo_settings.mkdir()
+        (repo_settings / "settings.json").write_text(json.dumps({"budget_usd": 7}), encoding="utf-8")
+        self.assertEqual(self.start().returncode, 0)
+        (repo_settings / "settings.json").write_text(json.dumps({"budget_usd": 8}), encoding="utf-8")
+        self.assertEqual(self.start().returncode, 0)
+        self.assertEqual(self.record()["budget_usd"], 8)
+        (repo_settings / "settings.json").unlink()
+        proc = self.start()
+        self.assertEqual((proc.returncode, proc.stdout), (0, "OK budget off\n"))
+        self.assertIsNone(self.record()["budget_usd"])
+        self.assertEqual(self.record()["phase"], "open")
+        proc = self.check()
+        self.assertEqual((proc.returncode, proc.stdout), (0, "OK budget off\n"))
+
+    def test_with_a_budget_over_the_spend_it_opens_a_new_stretch_sets_the_phase_and_can_warn_once_more(self):
+        self.stopped()
+        stopped = self.record()
+        self.in_session("s2", [*invoke(40), turn(41)])
+        proc = self.start("--budget", "26")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        record = self.record()
+        self.assertEqual([s["session"] for s in record["stretches"]], ["s1", "s2"])
+        self.assertIsNone(record["stretches"][-1]["to"])
+        self.assertEqual(record["phase"], "winding")  # $23.5 and a little is over 90% of $26
+        self.assertEqual(record["stops"], stopped["stops"])
+        self.assertEqual(record["warnings"], stopped["warnings"])
+        first = self.check()
+        self.assertEqual(first.returncode, 3, first.stderr)
+        self.assertTrue(first.stdout.startswith("Budget:"), first.stdout)
+        self.assertEqual(len(self.record()["warnings"]), 2)
+        self.assertEqual(self.record()["warnings"][1]["budget_usd"], 26)
+        self.assertNotIn("Budget:", self.check().stdout)
+
+    def test_a_resume_with_room_below_the_new_warning_point_is_open(self):
+        self.stopped()
+        self.in_session("s2", [*invoke(40), turn(41)])
+        self.assertEqual(self.start("--budget", "100").returncode, 0)
+        record = self.record()
+        self.assertEqual(record["phase"], "open")
+        self.assertEqual(self.check().returncode, 0)
+
+    def test_at_the_same_or_a_lower_budget_the_run_stays_stopped_exit_4_and_says_what_would_resume_it(self):
+        self.stopped()
+        saved = (self.run_folder / "budget.json").read_bytes()
+        spent = self.record()["spent_usd"]
+        for budget in ("25", "10"):
+            proc = self.start("--budget", budget)
+            self.assertEqual(proc.returncode, 4, proc.stderr)
+            self.assertIn(f"${spent:.2f}", proc.stdout)
+            self.assertRegex(proc.stdout, r"--budget \d+")
+        self.assertEqual((self.run_folder / "budget.json").read_bytes(), saved)
+        proc = self.check()
+        self.assertEqual(proc.returncode, 4)
+        self.assertIn("--budget", proc.stdout)
+        self.assertEqual(self.record()["phase"], "stopped")
+
+    def test_a_run_whose_budget_was_turned_off_resumes_at_a_low_budget_without_a_crash_and_at_a_high_one(self):
+        (self.repo / ".agents").mkdir()
+        settings = self.repo / ".agents" / "settings.json"
+        settings.write_text(json.dumps({"budget_usd": 25}), encoding="utf-8")
+        self.in_session("s1", [*invoke(0), turn(1)])
+        self.assertEqual(self.start().returncode, 0)
+        self.remote_run("agent-10", {"total_cost_usd": 10, "harness": "claude"})
+        self.check()
+        settings.unlink()
+        self.assertEqual(self.start().stdout, "OK budget off\n")
+        proc = self.start("--budget", "5")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("of $5.00", proc.stdout)
+        self.assertRegex(proc.stdout, r"--budget \d+")
+        proc = self.check()
+        self.assertEqual((proc.returncode, "Traceback" in proc.stderr), (4, False), proc.stderr)
+        proc = self.budget("show", str(self.run_folder))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("of $5.00", proc.stdout)
+        proc = self.start("--budget", "40")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((self.record()["budget_usd"], self.record()["phase"]), (40, "open"))
+
+    def test_a_run_already_over_the_new_budget_that_never_closed_is_spent_at_start(self):
+        self.run_at(22.55)
+        proc = self.start("--budget", "20")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        self.assertEqual(self.record()["phase"], "spent")
+
+    def test_a_resuming_start_records_the_repo_and_cwd_it_runs_from_and_returned_remote_runs_are_still_found(self):
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "--allow-empty", "-m", "x"], check=True,
+                       env={**os.environ, **env})
+        tree = self.tmp / "tree"
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-q", str(tree)], check=True)
+        self.in_session("s1")
+        self.assertEqual(self.start("--budget", "25", cwd=tree).returncode, 0)
+        self.assertEqual(self.record()["repo"], str(tree))
+        self.assertEqual(self.check(cwd=tree).returncode, 0)
+        self.assertEqual(self.budget("close", str(self.run_folder), "budget", cwd=tree).returncode, 0)
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "remove", "--force", str(tree)], check=True)
+        self.in_session("s2", [*invoke(40), turn(41)])
+        proc = self.start("--budget", "100")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        record = self.record()
+        self.assertEqual((record["repo"], record["cwd"]), (str(self.repo), str(self.repo)))
+        self.remote_run("agent-50", {"total_cost_usd": 50, "harness": "claude"})
+        proc = self.check()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertGreaterEqual(self.record()["spent_usd"], 50)
+
+    def test_when_the_recorded_repo_cannot_be_read_check_keeps_the_last_figure_and_sets_stale(self):
+        self.run_at(5)
+        self.check()
+        record = self.record()
+        before = record["spent_usd"]
+        record["repo"] = str(self.tmp / "gone")
+        (self.run_folder / "budget.json").write_text(json.dumps(record), encoding="utf-8")
+        self.remote_run("agent-50", {"total_cost_usd": 50, "harness": "claude"})
+        proc = self.check()
+        self.assertIn("stale:", proc.stdout)
+        after = self.record()
+        self.assertEqual(after["spent_usd"], before)
+        self.assertTrue(after["stale"])
+        self.assertIn(f"spent=${before:.2f}", proc.stdout)
+
+
+class Folder(Base):
+    def home_run(self, name, skill=SKILL):
+        return self.home / ".agents" / "runs" / "repo" / f"{skill}-{name}"
+
+    def test_without_a_run_the_folder_is_under_the_agents_runs_of_the_main_checkout_and_is_printed(self):
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "gh-1", "--budget", "5")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('gh-1')}")
+        self.assertTrue((self.home_run("gh-1") / "budget.json").is_file())
+
+    def test_from_a_linked_worktree_the_repo_folder_is_still_the_main_checkouts(self):
+        env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@t"}
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "--allow-empty", "-m", "x"], check=True,
+                       env={**os.environ, **env})
+        tree = self.tmp / "other-name"
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "add", "-q", str(tree)], check=True)
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "n", "--budget", "5", cwd=tree)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('n')}")
+
+    def test_with_no_budget_it_makes_no_folder(self):
+        proc = self.budget("start", "--skill", SKILL, "--name", "n", "--tool", "claude")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "OK budget off\n"))
+        self.assertFalse((self.home / ".agents").exists())
+
+    def test_without_a_run_or_a_name_it_exits_2(self):
+        self.assertEqual(self.budget("start", "--skill", SKILL, "--budget", "5", "--tool", "claude").returncode, 2)
+
+    def stop_run(self, name, spent, age, budget=10):
+        folder = self.home_run(name)
+        folder.mkdir(parents=True)
+        record = {"schema": "skill-budget/v1", "skill": SKILL, "repo": str(self.repo), "cwd": str(self.repo), "tool": "claude",
+                  "budget_usd": budget, "warn_at": 0.9, "source": "flag", "enforced": True, "why": None, "phase": "stopped",
+                  "stretches": [], "remote": {}, "spent_usd": spent, "estimated": False, "unpriced": [],
+                  "measured": None, "stale": None, "warnings": [], "stops": []}
+        (folder / "budget.json").write_text(json.dumps(record), encoding="utf-8")
+        os.utime(folder / "budget.json", (age, age))
+        return folder
+
+    def test_a_new_name_resumes_the_newest_stopped_run_of_the_skill_that_spent_less_than_the_budget(self):
+        self.stop_run("2026-12-01", 9, 1000)
+        newest = self.stop_run("2026-12-02", 8, 2000)
+        self.stop_run("2026-12-03", 30, 3000)  # spent more than the budget
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-05", "--budget", "20")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={newest}")
+        self.assertEqual(json.loads((newest / "budget.json").read_text(encoding="utf-8"))["budget_usd"], 20)
+        self.assertFalse(self.home_run("2026-12-05").exists())
+
+    def set_setting(self, value):
+        (self.repo / ".agents").mkdir(exist_ok=True)
+        (self.repo / ".agents" / "settings.json").write_text(json.dumps({"budget_usd": value}), encoding="utf-8")
+
+    def test_a_stopped_run_the_budget_would_not_reopen_is_not_resumed_and_a_new_run_starts(self):
+        self.set_setting(25)
+        self.stop_run("2026-12-01", 23, 1000, budget=25)
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-02")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('2026-12-02')}")
+        self.assertEqual(json.loads((self.home_run("2026-12-02") / "budget.json").read_text(encoding="utf-8"))["spent_usd"], 0)
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-03", "--budget", "40")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('2026-12-01')}")
+
+    def test_a_new_name_skips_an_earlier_stopped_run_recorded_for_another_tool(self):
+        other = self.stop_run("2026-12-01", 23, 1000, budget=25)
+        rec = json.loads((other / "budget.json").read_text(encoding="utf-8"))
+        rec["tool"] = "codex"
+        (other / "budget.json").write_text(json.dumps(rec), encoding="utf-8")
+        before = (other / "budget.json").read_text(encoding="utf-8")
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-02", "--budget", "40")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('2026-12-02')}")
+        self.assertEqual((other / "budget.json").read_text(encoding="utf-8"), before)
+        older = self.stop_run("2026-11-20", 9, 500, budget=25)
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-03", "--budget", "40")
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={older}")
+
+    def test_the_stopped_line_shows_cents_and_suggests_a_budget_over_the_exact_spend(self):
+        self.stop_run("2026-12-01", 23.0032, 1000, budget=20)
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-01", "--budget", "20")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        self.assertIn("$23.00 of $20.00", proc.stdout)
+        self.assertNotIn("23.0032", proc.stdout)
+        self.assertIn("over $23.01", proc.stdout)
+        suggested = int(re.search(r"--budget (\d+)", proc.stdout).group(1))
+        self.assertGreater(0.9 * suggested, 23.0032)
+
+    def test_with_nothing_to_resume_a_new_name_makes_a_new_run(self):
+        self.stop_run("2026-12-01", 30, 1000)
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-05", "--budget", "20")
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('2026-12-05')}")
+
+    def test_a_pr_named_run_resumes_only_the_same_pr(self):
+        same = self.stop_run("pr-12-2026-12-01", 5, 1000)
+        self.stop_run("pr-13-2026-12-02", 5, 2000)
+        self.in_session("s1")
+        proc = self.budget("start", "--skill", SKILL, "--name", "pr-12-2026-12-09", "--budget", "20")
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={same}")
+        proc = self.budget("start", "--skill", SKILL, "--name", "pr-14", "--budget", "20")
+        self.assertEqual(proc.stdout.splitlines()[0], f"run={self.home_run('pr-14')}")
+
+
+class Nesting(Base):
+    def outer(self, session="s1"):
+        self.in_session(session, [*invoke(0), turn(1)])
+        self.assertEqual(self.start("--budget", "25").returncode, 0)
+
+    def test_a_skill_loaded_inside_a_budgeted_run_prints_inner_and_writes_nothing(self):
+        self.outer()
+        inner = self.tmp / "runs" / "inner"
+        proc = self.budget("start", str(inner), "--skill", "review-pr", "--budget", "5")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "OK budget inner of=build-epic\n"))
+        self.assertFalse(inner.exists())
+        self.assertEqual(self.pointer("s1"), {"runs": [str(self.run_folder)]})
+
+    def test_a_loaded_skill_with_no_budget_of_its_own_still_prints_inner_and_writes_nothing(self):
+        self.outer()
+        inner = self.tmp / "runs" / "inner"
+        proc = self.budget("start", str(inner), "--skill", "review-pr")
+        self.assertEqual((proc.returncode, proc.stdout), (0, "OK budget inner of=build-epic\n"), proc.stderr)
+        self.assertFalse(inner.exists())
+
+    def test_a_leftover_live_record_of_a_skill_the_session_is_no_longer_in_does_not_count(self):
+        self.outer()
+        # the session moved on: another skill was typed, so the session is in review-pr, not build-epic
+        self.in_session("s1", [*invoke(0), turn(1), *invoke(20), turn(21)])
+        self.session("s1", [*invoke(0), turn(1), *invoke(20, "review-pr"), turn(21)])
+        inner = self.tmp / "runs" / "inner"
+        proc = self.budget("start", str(inner), "--skill", "review-pr", "--budget", "5")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertTrue(proc.stdout.startswith("OK budget $5"), proc.stdout)
+        self.assertTrue((inner / "budget.json").is_file())
+
+    def test_a_stopped_outer_record_does_not_count(self):
+        self.outer()
+        self.assertEqual(self.budget("close", str(self.run_folder), "done").returncode, 0)
+        inner = self.tmp / "runs" / "inner"
+        proc = self.budget("start", str(inner), "--skill", "review-pr", "--budget", "5")
+        self.assertTrue(proc.stdout.startswith("OK budget $5"), proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class Matrix(PolicyBase):
+    """Review findings of 03-01 at 0d09b78: exit code, phase and printed line agree."""
+
+    def hide_log(self):
+        (self.home / ".claude").rename(self.home / ".claude-gone")
+
+    def test_a_spent_run_whose_log_cannot_be_read_stays_spent_at_a_lower_budget_and_goes_on_at_a_higher_one(self):
+        self.run_at(30)
+        self.assertEqual(self.check().returncode, 4)
+        self.hide_log()
+        proc = self.start("--budget", "10")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        record = self.record()
+        self.assertEqual((record["phase"], record["budget_usd"]), ("spent", 10))
+        self.assertTrue(record["stale"])
+        self.assertGreaterEqual(record["spent_usd"], 30)
+        proc = self.start("--budget", "40")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("stale", proc.stdout)
+        self.assertEqual(self.record()["phase"], "open")
+
+    def test_the_stopped_line_names_the_budget_it_stopped_at_and_every_budget_it_accepts_resumes_the_run(self):
+        self.run_at(23.5)
+        self.check()
+        self.budget("close", str(self.run_folder), "budget")
+        proc = self.start("--budget", "24")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        self.assertIn("over $25.00", proc.stdout)
+        shown = self.budget("show", str(self.run_folder)).stdout
+        self.assertIn("over $25.00", shown)
+        suggested = int(re.search(r"--budget (\d+)", proc.stdout).group(1))
+        self.assertEqual(int(re.search(r"--budget (\d+)", shown).group(1)), suggested)
+        self.assertEqual(self.start("--budget", "25.01").returncode, 0)
+        self.assertEqual(self.record()["phase"], "winding")
+        self.budget("close", str(self.run_folder), "budget")
+        self.assertEqual(self.start("--budget", str(suggested)).returncode, 0)
+        self.assertEqual(self.record()["phase"], "open")
+
+    def test_show_names_a_remote_run_with_no_cost_as_not_counted_beside_a_priced_stand_in(self):
+        self.run_at(0, entries=[*invoke(0), turn(1, model="gpt-unpriced-9")])
+        self.remote_run("agent-blank", {"harness": "claude"})
+        self.check()
+        out = self.budget("show", str(self.run_folder)).stdout
+        self.assertIn("Estimate: gpt-unpriced-9 has no price and counts at the dearest priced model", out)
+        self.assertRegex(out, r"Not counted: remote run 01-02 .*total may be low")
+        self.assertNotIn("Estimate: gpt-unpriced-9, remote run", out)
+
+    def test_show_names_only_the_uncounted_run_when_nothing_has_a_stand_in(self):
+        self.run_at(0)
+        self.remote_run("agent-blank", {"harness": "claude"})
+        self.check()
+        out = self.budget("show", str(self.run_folder)).stdout
+        self.assertNotIn("Estimate:", out)
+        self.assertIn("Not counted: remote run 01-02", out)
+
+    def test_every_phase_with_the_spend_readable_or_not_and_each_budget_agrees_on_code_phase_and_line(self):
+        # (spend, budget at start, then a start at a new budget) -> check/start exit code, phase, line fragment
+        for usd, budget, closed, new, readable, code, phase, fragment in [
+            (5, "25", None, "25", True, 0, "open", "counting"),
+            (23, "25", None, "25", True, 0, "winding", "counting"),
+            (30, "25", None, "25", True, 4, "spent", "stopped"),
+            (30, "25", None, "20", True, 4, "spent", "stopped"),
+            (30, "25", None, "40", True, 0, "open", "counting"),
+            (30, "25", None, "20", False, 4, "spent", "stopped"),
+            (30, "25", None, "40", False, 0, "open", "stale"),
+            (23.5, "25", "budget", "24", True, 4, "stopped", "over $25.00"),
+            (23.5, "25", "budget", "25", True, 4, "stopped", "over $25.00"),
+            (23.5, "25", "budget", "40", True, 0, "open", "counting"),
+            (23.5, "25", "budget", "40", False, 0, "open", "stale"),
+            (23.5, "25", "budget", "24", False, 4, "stopped", "over $25.00"),
+            (23.5, "25", "done", "40", True, 0, "open", "counting"),
+        ]:
+            with self.subTest(usd=usd, closed=closed, new=new, readable=readable):
+                self.tearDown()
+                self.setUp()
+                self.run_at(usd, budget)
+                self.check()
+                if closed:
+                    self.budget("close", str(self.run_folder), closed)
+                if not readable:
+                    self.hide_log()
+                proc = self.start("--budget", new)
+                self.assertEqual((proc.returncode, self.record()["phase"]), (code, phase), proc.stdout)
+                self.assertIn(fragment, proc.stdout)
+                self.assertEqual(self.check().returncode, {"open": 0, "winding": 3}.get(phase, 4))
+                shown = self.budget("show", str(self.run_folder)).stdout
+                self.assertIn(f"of ${float(new):.2f}" if phase != "stopped" else "of $25.00", shown)

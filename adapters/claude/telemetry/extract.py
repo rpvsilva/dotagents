@@ -577,6 +577,39 @@ def repo_of(cwd):
     return str(Path(top)) if top else None
 
 
+BUDGET_KEYS = ("skill", "budget_usd", "warn_at", "enforced", "phase", "spent_usd", "estimated")
+
+
+def budgets_of(cwd, session_id):
+    """The budgeted runs of this session, read through its pointer `<common git dir>/skill-runs/<id>.json`: one
+    entry per run, copied from `<run>/budget.json` with no path or repo text. [] on any missing or damaged
+    piece: the save never fails for a budget."""
+    try:
+        proc = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--git-common-dir"],
+                              capture_output=True, encoding="utf-8")
+        out = proc.stdout.strip()
+        if proc.returncode or not out or not session_id:
+            return []
+        common = Path(cwd) / out
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", str(session_id)) + ".json"
+        runs = json.loads((common / "skill-runs" / name).read_text(encoding="utf-8")).get("runs")
+        found = []
+        for folder in runs if isinstance(runs, list) else []:
+            try:
+                record = json.loads((Path(folder) / "budget.json").read_text(encoding="utf-8"))
+                entry = {k: record[k] for k in BUDGET_KEYS}
+                entry["warnings"] = [{k: w[k] for k in ("at", "spent_usd", "budget_usd")}
+                                     for w in record["warnings"]]
+                entry["stops"] = [{k: w[k] for k in ("at", "reason", "spent_usd", "budget_usd")}
+                                  for w in record["stops"]]
+                found.append(entry)
+            except (OSError, ValueError, KeyError, TypeError, IndexError):
+                continue
+        return found
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+
+
 def claude_versions(entries):
     """Each Claude Code version the entries were written by (their `version`), once, in the order first seen."""
     return list(dict.fromkeys(e["version"] for e in entries if isinstance(e.get("version"), str)))
@@ -653,6 +686,7 @@ def measure_run(entries, pool, args, tool, session_id, versions):
     window = entries[chosen[0][1]:chosen[-1][2]]
     start = parse_time(spans[0]["start"] if args.skill else next(e["timestamp"] for e in window if e.get("timestamp")))
     end = max(parse_time(s["end"]) for s in spans)
+    budgets = budgets_of(Path(args.cwd).resolve(), session_id)
     return {
         "schemaVersion": 6,
         "tool": tool,
@@ -671,6 +705,7 @@ def measure_run(entries, pool, args, tool, session_id, versions):
         "claudeVersions": versions(window),
         "spans": spans,
         "steps": all_steps,
+        **({"budgets": budgets} if budgets else {}),
     }
 
 

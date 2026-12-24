@@ -1,6 +1,7 @@
 """Tests for `next.py --go` and `--returned`: the actions needing no decision done in one call, as a run does them."""
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -416,6 +417,56 @@ class GoTest(unittest.TestCase):
         lines = self.next("--returned", "01-01", message="not json")
         self.assertTrue(lines[0].startswith("FAIL 01-01 brief-violation"), lines)
         self.assertTrue(lines[1].startswith("agent 01-01 "), lines)
+
+    def held_for_reissue(self):
+        """01-01 in flight with work only in its worktree, marked `Held: reissue` as `resume.py` leaves it."""
+        self.next("--go", "--no-ship")
+        wt = self.run / "worktrees" / "01-01"
+        (wt / "keep.txt").write_text("uncommitted\n", encoding="utf-8")
+        runfolder.set_header(self.run / "tasks" / "01-01-x.md", "Held", "reissue")
+        for pid in (self.run / "remote").glob("*.pid"):
+            pid.unlink()
+        return wt / "keep.txt"
+
+    def test_a_task_held_for_a_reissue_prints_one_line_and_go_starts_its_agent_in_the_same_worktree(self):
+        keep = self.held_for_reissue()
+        lines = self.next()
+        self.assertEqual([ln for ln in lines if "01-01" in ln], ["reissue 01-01"], lines)
+        self.assertIn("wait 01-02 implementer", lines)
+        lines = self.next("--go", "--no-ship")
+        agents = [ln for ln in lines if ln.startswith("agent 01-01 ")]
+        self.assertEqual(len(agents), 1, lines)
+        self.assertEqual(keep.read_text(encoding="utf-8"), "uncommitted\n")
+        self.assertEqual(runfolder.get(self.run / "tasks" / "01-01-x.md", "Held"), "none")
+        self.assertIn("wait 01-01 implementer", self.next())
+        self.assertNotIn("reissue 01-01", self.next("--go", "--no-ship"))
+
+    def test_a_reissue_whose_prompt_fails_for_another_reason_is_tried_once_per_call(self):
+        self.held_for_reissue()
+        shutil.rmtree(self.run / "prompts")
+        (self.run / "prompts").write_text("not a folder\n", encoding="utf-8")  # task_prompt.py cannot write a prompt
+        lines = self.next("--go", "--no-ship")
+        fails = [ln for ln in lines if ln.startswith("FAIL 01-01 ")]
+        self.assertEqual(len(fails), 1, lines)
+
+    def test_the_report_line_names_the_budget_close_for_done_when_the_run_has_a_record(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import importlib
+        nx = importlib.import_module("next")
+        line = "report run  (finish.md)"
+        self.assertNotIn("budget.py", nx.how(line))
+        self.assertIn("`budget.py close <run> done`", nx.how(line, recorded=True))
+
+    def test_a_remote_run_held_for_a_reissue_is_started_once_with_the_work_left_in_place(self):
+        self.remote_on()
+        self.stub_remote(sleep=30)
+        keep = self.held_for_reissue()
+        lines = self.next("--go", "--no-ship")
+        started = [ln for ln in lines if ln.startswith("remote 01-01 started")]
+        self.assertEqual(len(started), 1, lines)
+        self.assertTrue(keep.is_file())
+        self.assertIn("wait 01-01 remote", self.next())
+        os.kill(int((self.run / "remote" / "01-01.pid").read_text(encoding="utf-8")), signal.SIGKILL)
 
 
 if __name__ == "__main__":

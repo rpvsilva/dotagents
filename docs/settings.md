@@ -91,7 +91,11 @@ For all seven, on this machine:
 
 A skill's own entry beats the shared one, so `review-pr` above keeps 2.5. For one run, pass `--budget <usd>` to the skill, or export `DOTAGENTS_BUDGET_USD` (and `DOTAGENTS_BUDGET_WARN`). An exported variable applies to every skill that reads it, not one.
 
-> ⚠️ Until a skill checks its spend, a budget is only recorded: the run says so at its start and goes on.
+A run warns once, at `budget_warn` of the budget: one line with the spend, the budget and the percentage. After it nothing new starts, and what is running finishes. At the budget it stops, without asking you, and its report names the stop reason `budget`, the final spend, what is done and what is left. No subagent is killed mid-turn, so the final spend can pass the budget slightly.
+
+To resume a `build-epic` run, run it again on the same epic with a higher budget (`/build-epic <same epic> --budget <more>`): finished work is not redone, and the run can warn once more at the new warning point. At the same or a lower budget it prints the stop and changes nothing.
+
+> ⚠️ Until a skill checks its spend, a budget is only recorded: the run says so at its start and goes on. `build-epic` checks it.
 
 ## 🚫 What's not a Setting
 

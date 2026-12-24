@@ -21,9 +21,20 @@ Either way the identity the rules name (a bot account, an App) still posts it; t
 
 ## Budget
 
-The budget is what one run may spend, in USD: `--budget <usd>` when the human gave it, else the shared `budget_usd` Setting (`settings get <skill> budget_usd`). With neither, skip this section: check nothing, show nothing, write nothing. The shared `budget_warn` Setting is the fraction of it (default 0.9) at which a run warns.
+The budget is what one run may spend, in USD: `--budget <usd>` when the human gave it, else the shared `budget_usd` Setting (`settings get <skill> budget_usd`). With neither, and no `budget.json` in the run's folder (for a skill with no run folder of its own, the folder `start --name` would use: `~/.agents/runs/<repo>/<skill>-<name>/`), skip this section: check nothing, show nothing, write nothing. With a record there, call `start`: a rerun of a run budgeted by flag applies the recorded budget. The shared `budget_warn` Setting is the fraction of it (default 0.9) at which a run warns.
 
-Nothing enforces the budget yet. A run with one set tells the human so at its start, then goes on.
+**Whose budget.** Only the skill the human started keeps one. A skill another skill loaded skips this section, and its subagent starts go through the outer run's `check`. `start` tells you: `OK budget inner of=<skill>` means you are inside that skill's run.
+
+All of it goes through `python3 -I ../_shared/budget.py` (a path relative to this file), which owns the run's `budget.json`; never write that file yourself.
+
+- **Start.** At the start of the run, `budget.py start <run> --skill <skill> [--budget <usd>]`. A skill with no run folder of its own passes `--name <name>` instead of `<run>` (the date for a scheduled skill, the PR number for a PR skill) and reads the `run=<folder>` line it prints; a rerun of the same name, or a later one when the newest stopped run of this skill and tool (the same PR, for a PR name) spent less than the budget and is under the new budget, resumes that run. Starting a run that has a record resumes it: a new `--budget` wins, then the one the run began with, then the Setting now. A record belongs to one tool; `start` or `check` from another exits 2 naming the one to resume in. The line it prints says whether the budget is enforced; when it can't be (`can't be enforced`), say so to the human and go on. Its exit codes: 0 go on; 2 a wrong call (fix it, or tell the human); 4 stopped or spent: start nothing, give the human the line as printed and end.
+- **Check.** `budget.py check <run>` before each subagent or remote start, and after each one returns. Exit 0: start it. Exit 3 (winding down): start no subagent and no remote run; the first such call prints one line for the human, who gets it as printed. Exit 4 (spent, or stopped): start nothing. A `stale:` note means the spend could not be read: the phase stands, and the run goes on.
+- **Winding down.** Work that needs no subagent goes on: finish, merge and record what came back. Once spent, only recording and reporting do. No subagent is killed, and the human is not asked before the run stops.
+- **Close.** When nothing is left running: a run that warned or ran out, with work left, closes with `budget.py close <run> budget`; a run with all its work finished closes with `budget.py close <run> done`. Either one twice changes nothing.
+- **Report.** Put `budget.py show <run>` in the report as printed: the stop reason, the final spend against the budget, an estimate or stale flag, a budget that was not enforced, and how to resume. It prints nothing when there is no record.
+- **Remote runs** pass `--for-run <run>` to `remote-agent`, so their cost counts in this run.
+
+Nothing in a skill that does not call `budget.py` yet enforces the budget: a run of such a skill with one set tells the human so at its start, then goes on.
 
 ## Subagents
 

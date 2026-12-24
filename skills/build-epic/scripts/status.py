@@ -11,7 +11,7 @@ step that prints several stdout lines. Exits 0, or prints `FAIL run no-run-folde
 `--line <TT>` prints the ticket's one status line for the human, at most 160 characters:
 `<TT> <status> <PR> <title>  next: <what it waits on>` (`FAIL TT no-ticket` when there is none).
 `--write` writes `<run>/state.md`, the one-screen summary the orchestrator continues from: every ticket's status line,
-the tasks in flight, what needs a human (every `blocked` task, or one whose report says `blocked` or `plan-wrong`, with
+a `Budget: $<spent> of $<budget>, <phase>` line when the run has a budget record, the tasks in flight, what needs a human (every `blocked` task, or one whose report says `blocked` or `plan-wrong`, with
 its `why`; every `in-review` or `blocked` ticket; past MAX_HUMAN lines, the rest as `- +N more`) and the next actions.
 Prints `OK run state <path>`.
 A report counts only when it is not older than its task file, which `start_task.py` and a re-plan rewrite: a report
@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from steplib import ci, core, prbody, runfolder  # noqa: E402
+from steplib import budget, ci, core, prbody, runfolder  # noqa: E402
 
 
 def task_id(path):
@@ -223,14 +223,25 @@ class Run:
                 dispatch += self.dispatchable(tt)
         nexts = [f"- {what}: {', '.join(ids)}" for what, ids in
                  (("start", start), ("dispatch", dispatch), ("ship", ship), ("wait", wait)) if ids]
+        spend = budget_line(self.dir)
         return ([f"# Run state: {self.dir.name}",
-                 f"Updated: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}",
-                 "",
+                 f"Updated: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}"]
+                + ([spend] if spend else [])
+                + ["",
                  "## Tickets"] + [self.line(tt) for tt in order]
                 + ["", "## Tasks", f"In flight: {', '.join(self.in_flight()) or 'none'}",
                    "", "## Needs a human"] + (human[:MAX_HUMAN - 1] + [f"- +{len(human) - MAX_HUMAN + 1} more"]
                                               if len(human) > MAX_HUMAN else human or ["- nothing"])
                 + ["", "## Next"] + (nexts or ["- nothing"]))
+
+
+def budget_line(run):
+    """`Budget: $<spent> of $<budget>, <phase>` from the run's budget record, or None without a budget in it."""
+    record = budget.load(run)
+    if not record or not isinstance(record.get("budget_usd"), (int, float)) or isinstance(record.get("budget_usd"), bool):
+        return None
+    spent = record.get("spent_usd") or 0
+    return f"Budget: ${spent:.2f} of ${record['budget_usd']:g}, {record.get('phase') or 'open'}"
 
 
 def write_state(run):

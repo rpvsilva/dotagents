@@ -12,7 +12,13 @@ Create the run folder and run `init_run.py <run> <repo> [--epic <n>]`, `--epic` 
 4. **Who merges.** The `merge_identity` Setting (`app`, the default, when the rules name an identity for merges; `human` when merges run as the human's own login). When the rules call for `human` and the Setting says otherwise, ask the human to set it; never set it yourself. Record it with `decide.py <run> set merge_identity <value>`, and for `human` also `decide.py <run> set human <login>`. Read from the merge rule whether an agent may merge only a PR reviewed at its head, and record `decide.py <run> set review_before_agent_merge yes|no`.
 5. **Slots.** When `--parallel N` was given, record it now with `decide.py <run> set parallel <N>`, so the explorers keep to it too.
 
+6. **Budget.** When `--budget <usd>` was given, start the run's budget now, as `budget run` below says, so the record holds the flag before anything starts: `next.py` then prints no `budget run` line.
+
 `decisions.md` only records: each merge takes its identity from the Setting, and a recorded `merge_identity:` that differs refuses it (`wrong-identity`) rather than widening it.
+
+## `budget run`
+
+`next.py` prints it, before any other line and before and after the plan's approval, when a budget is set (the `budget_usd` Setting, [Budget](../../_shared/conventions.md#budget)) and the run has no `budget.json`; it starts nothing until it is done. Run `python3 -I ../_shared/budget.py start <run> --skill build-epic` from the repo's folder, with `--budget <usd>` when it was given, and show the human its line as printed (`OK budget ...`; a budget it cannot enforce says so, and the run goes on). `FAIL run budget: <message>` is a wrong `budget_usd` or `budget_warn` Setting: show the human the message, which names the file and key, and stop until they fix it. With no budget set, `next.py` prints neither line and the run folder gets no `budget.json`.
 
 ## `setup run`
 
