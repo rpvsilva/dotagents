@@ -66,6 +66,7 @@ flowchart LR
 | `guard-secrets` hook | ✅ | ✅ ³ | 🟡 ⁴ | ✅ | ✅ |
 | `allow-task-cleanup` hook | ✅ | ✅ ¹⁰ | — ⁵ | — ⁵ | — ⁵ |
 | Telemetry (`telemetry-save` and reports) | ✅ | ✅ ¹¹ | 🟡 ¹⁵ | ✅ | ✅ |
+| Skill budgets (`budget_usd`: a run's spend is checked and stops it) | ✅ | ✅ | ❌ ¹⁶ | ✅ | ✅ |
 | Starting remote runs from the tool | ✅ | ✅ | 🟡 ⁶ | ✅ | ✅ |
 | Running as the remote harness | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Evals (`evals/run.py --tool`) | ✅ | ✅ ¹⁴ | 🟡 ⁷ | ✅ | ✅ |
@@ -88,6 +89,7 @@ flowchart LR
 13. A mod uses Claude Code's own extension API (panes, hooks on its UI); the other tools have none.
 14. Through `CODEX_API_KEY`, or the gateway without one (proven by real runs on Codex 0.177 through the gateway: `configure/repo-two-agents` passed 3 of 3 runs with `openrouter/openai/gpt-6.2-sol`, each opening the `configure` skill).
 15. Through Cursor's `sessionEnd` hook, not yet proven by a real run. Cursor's transcripts hold no tokens, timestamps or tool results: cost is always `unknown`, and per-step times are spread evenly over the session's real length.
+16. A budget is enforced where the tool's logs hold token counts, which Cursor's do not: a run there with a budget set says so at its start and goes on unchecked.
 
 How each piece is wired, per tool: [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -133,7 +135,7 @@ A **skill** is a `SKILL.md` file that teaches an agent one workflow. Skills are 
 | [`configure`](skills/configure/SKILL.md) | Show or change the Settings skills read, for this machine or this repo |
 | [`remember`](skills/remember/SKILL.md) | After a skill run, save what it learned about the repo for next time |
 | [`remote-subagents`](skills/remote-subagents/SKILL.md) | Run a subagent's brief on the remote backend (cluster, Docker or SSH host) instead of this machine, and act on its outcome |
-| [`telemetry`](skills/telemetry/SKILL.md) | Show what a run cost per skill or per subagent role (`--by-role`), compare runs over time, find wasted steps, and measure and compare build-epic runs (`run_metrics.py`, `compare_runs.py`) |
+| [`telemetry`](skills/telemetry/SKILL.md) | Show what a run cost per skill or per subagent role (`--by-role`), compare runs over time, find wasted steps, and measure and compare build-epic runs (`run_metrics.py`, `compare_runs.py`); `spend <run>/budget.json` prints what a budgeted skill run has spent so far |
 
 ### 🧑‍🤝‍🧑 Subagents
 
@@ -177,7 +179,7 @@ Subagents can also run on a remote machine (a Kubernetes cluster, Docker or an S
 ### ✨ Claude Code extras
 
 - **Plugins** ([`adapters/claude/plugins.txt`](adapters/claude/plugins.txt)): `mattpocock-skills`, a set of engineering skills (grilling, TDD, code review, ...), installed for Claude Code and Codex.
-- **Mods** ([`adapters/claude/mods/`](adapters/claude/mods/)): `agent-flow` adds an `/agent-flow` pane drawing the session's agents as a live org chart, with a list of every agent and its log, remote-agent runs included (this session's under the agent that started them, other sessions' in the list).
+- **Mods** ([`adapters/claude/mods/`](adapters/claude/mods/)): `agent-flow` adds an `/agent-flow` pane drawing the session's agents as a live org chart, with a list of every agent and its log, remote-agent runs included (this session's under the agent that started them, other sessions' in the list), and, for a skill run with a budget, the run's total spend against it.
 - **build-epic launcher** ([`adapters/claude/build-epic/launch.sh`](adapters/claude/build-epic/launch.sh)): `~/.agents/bin/build-epic <epic>` starts the orchestrator with no MCP servers and only the tools a run calls, then runs `/build-epic`. See [docs/build-epic-launcher.md](docs/build-epic-launcher.md).
 - **Guardrails** ([`adapters/claude/settings/`](adapters/claude/settings/)): deny `gh pr review` and `gh auth token`, so an agent can't approve PRs or borrow the user's GitHub login, and empty Claude Code's commit and PR bylines. Codex gets the same rule in [`adapters/codex/rules/`](adapters/codex/rules/), Pi in the extension [`adapters/pi/global/agent-identity.ts`](adapters/pi/global/agent-identity.ts), and OpenCode as permission rules in [`adapters/opencode/global/agent-identity.json`](adapters/opencode/global/agent-identity.json).
 
@@ -240,7 +242,7 @@ New here? Start at the [docs index](docs/README.md): it points you to the right 
 | Page | Read it to learn |
 |---|---|
 | 🔧 [How it works](docs/how-it-works.md) | What `install.sh` links or merges where, for each tool, and how `uninstall.sh` undoes it |
-| 🎛️ [Settings](docs/settings.md) | How to change a skill's behaviour, per machine or per repo |
+| 🎛️ [Settings](docs/settings.md) | How to change a skill's behaviour, per machine or per repo, and how to give a skill run a budget |
 | 🪝 [Hooks](docs/hooks.md) | What each hook blocks or approves, and why |
 | ☁️ [Remote subagents](docs/remote.md) | Running subagents on a cluster, Docker or an SSH host, with diagrams |
 | 💬 [Agent communication](docs/agent-communication.md) | Why subagents don't talk to each other |

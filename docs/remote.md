@@ -276,7 +276,7 @@ By hand, each run keeps a folder at `<common git dir>/remote-agent/<run>/`. Find
 | `changes.patch`, `summary.md` | What came back: the patch, and the agent's final message (its JSON output object) |
 | `session.jsonl` | The harness's session; a Claude one can be placed with `remote-agent resume` |
 
-`remote-agent --for-run <run folder>` records the skill run that started a remote run: its folder's absolute real path becomes `for_run` in `run.json`, so the skill run can list exactly its own remote runs, failed and retried ones included. A folder that doesn't exist is refused.
+`remote-agent --for-run <run folder>` records the skill run that started a remote run: its folder's absolute real path becomes `for_run` in `run.json`, so the skill run can list exactly its own remote runs, failed and retried ones included. A folder that doesn't exist is refused. When that run has a budget and is winding down, spent or stopped, the start is held: `remote-agent` makes no run folder, prints `remote-agent: held: budget <phase>, $<spent> of $<budget> (<run folder>)` on stderr and exits 1, so no run starts past the budget (the exit codes 3, 4 and 5 keep their meaning).
 
 Handy commands, run inside the repo:
 
