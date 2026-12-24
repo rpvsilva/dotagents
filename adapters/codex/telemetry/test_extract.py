@@ -174,6 +174,26 @@ class ExtractTest(unittest.TestCase):
         self.assertIn(("Agent", "source-reader: read notes.md", 1.0), labels)
         self.assertIn(("Bash", "bash -lc 'cat notes.md'", 1.0), labels)
 
+    def test_a_budgeted_run_of_the_session_is_saved_through_its_pointer(self):
+        top = Path(self.tmp.name).resolve() / "repo"
+        subprocess.run(["git", "init", "-q", str(top)], check=True)
+        folder = Path(self.tmp.name) / "run"
+        folder.mkdir()
+        (folder / "budget.json").write_text(json.dumps({
+            "skill": "to-epic", "repo": "/secret", "budget_usd": 5, "warn_at": 0.8, "enforced": False,
+            "phase": "stopped", "spent_usd": 5.2, "estimated": True, "warnings": [],
+            "stops": [{"at": "2026-12-23T01:00:00.000Z", "reason": "budget", "spent_usd": 5.2, "budget_usd": 5}]}))
+        (top / ".git" / "skill-runs").mkdir()
+        (top / ".git" / "skill-runs" / f"{THREAD}.json").write_text(json.dumps({"runs": [str(folder)]}))
+        session = self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", LEGACY)
+        proc = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--whole", "--cwd", str(top)],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout)["budgets"], [{
+            "skill": "to-epic", "budget_usd": 5, "warn_at": 0.8, "enforced": False, "phase": "stopped",
+            "spent_usd": 5.2, "estimated": True, "warnings": [],
+            "stops": [{"at": "2026-12-23T01:00:00.000Z", "reason": "budget", "spent_usd": 5.2, "budget_usd": 5}]}])
+
     def test_legacy_session_counts_each_new_token_count_once(self):
         run = self.extract(self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", LEGACY))
         (span,) = run["spans"]
