@@ -52,7 +52,7 @@ evals/configure/repo-max-parallel/
 
 Any other key is an error.
 
-`build-epic/budget-stop` sets `budget_usd` to 1.5 in `settings`, a first guess not yet measured: it is a quarter of the $6 `cost_usd` cap of `build-epic/ticket-commits`, picked so the run stops before its six tasks are done, and its own `cost_usd` cap (8) is over 5 times that. Tune it with one paid run: `python3 -I evals/run.py --tool claude --ref <ref> --runs 1 build-epic/budget-stop`, then set `budget_usd` from the cost it reports.
+`build-epic/budget-stop` sets `budget_usd` to 1.5 in `settings`, a first guess not yet measured: it is a quarter of the $6 `cost_usd` cap of `build-epic/ticket-commits`, picked so the run stops before its six tasks are done, and its own `cost_usd` cap (8) is over 5 times that. The budget is still not measured: the one paid run ended before it, because both first tasks came back `blocked` when the `python3` on PATH held no `pytest`. The case now runs on the standard library's `unittest` alone (a free test runs its `test_command` with a `python3` that cannot import `pytest`). Tune it with one more paid run: `python3 -I evals/run.py --tool claude --ref <ref> --runs 1 build-epic/budget-stop`, then set `budget_usd` from the cost it reports. `build-epic/ticket-commits` has the same `pytest` assumption and is older than this case; it is left as it is, a follow-up.
 
 A full model ID holds a digit and does not end in `latest`; a `claude-*` ID must also be a key of `models` in [`skills/telemetry/pricing.json`](../skills/telemetry/pricing.json), so its cost can be computed. `sonnet`, `opus`, `default` and `claude-sonnet-latest` are aliases and fail: an alias moves to a new model without the case changing, and results stop being comparable.
 
