@@ -27,9 +27,9 @@ Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, 
 
    Done when every need from the sources lands in an issue, in `Out of scope`, or in an open question.
 
-5. **Approve.** Show the human: the epic's goal, each issue (title, blocked by, reused or new), the open questions with your assumed answers, and the path to `draft.md`. With more than about 10 issues, propose splitting into several epics. Wait for the answer; on a change, update `draft.md` and show it again. Done when the human approves.
+5. **Approve.** Show the human: the epic's goal, each issue (title, blocked by, reused or new), the open questions with your assumed answers, and the path to `draft.md`. With more than about 10 issues, propose splitting into several epics. Wait for the answer; on a change, update `draft.md` (removing its `Approved:` line) and show it again. Once the human approves, write `Approved: <date>` as the first line of `draft.md`. Any later edit to the draft removes that line. Done when the human approves.
 
-6. **Create.** First `budget.py check <run>` (with no budget, skip it): on exit 4, close the run (`budget.py close <run> budget`) and end, keeping the approved `draft.md`. Then create with the identity from step 1, under the [Setting's byline](../_shared/conventions.md#byline), in blocker order so each issue can name real numbers:
+6. **Create.** Never create from a `draft.md` that lacks the `Approved: <date>` first line. Then run `budget.py check <run>` (with no budget, skip it): on exit 4, close the run (`budget.py close <run> budget`) and end, keeping the approved `draft.md`. Then create with the identity from step 1, under the [Setting's byline](../_shared/conventions.md#byline), in blocker order so each issue can name real numbers:
    1. The epic as a parent issue.
    2. Each new issue, with `Blocked by #<n>` in its body and the labels from step 1. Write the body from the draft; keep the `Source` line.
    3. Link every issue (new and reused) as a sub-issue of the epic; on GitHub, `gh api -X POST repos/<owner>/<repo>/issues/<epic>/sub_issues -F sub_issue_id=<issue id>` (the `id`, not the number). Add native blocking links where the tracker has them (on GitHub, `gh api -X POST repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by -F issue_id=<blocker id>`); when that call fails, the body's `Blocked by` line stands alone.
@@ -38,7 +38,7 @@ Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, 
 
 ## Resume
 
-A rerun on the same run folder, with a higher budget or none given, reads only the sources with no note in `<run>/sources/`. It creates no issue twice: step 3's search finds those already on the tracker, and they appear as `reuse #<n>`. An approved `draft.md` is not drafted again: the run goes on at step 6. A run with all its work finished closes with `budget.py close <run> done`.
+A rerun on the same run folder, with a higher budget or none given, reads only the sources with no note in `<run>/sources/`. It creates no issue twice: step 3's search finds those already on the tracker, and they appear as `reuse #<n>`. A `draft.md` whose first line is `Approved: <date>` is not drafted again: the run goes on from it, but first runs step 3's search again and marks each issue already on the tracker `reuse #<n>`, then goes to step 6. A draft without that line is shown to the human again (step 5) and waits for approval. Never create an issue from a draft without that line. A run with all its work finished closes with `budget.py close <run> done`.
 
 ## Report
 
