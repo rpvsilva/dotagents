@@ -33,6 +33,23 @@ class Priced(unittest.TestCase):
         self.assertEqual((priced["estimated"], priced["unpriced"]), (False, []))
 
 
+class CurrentModels(unittest.TestCase):
+    def test_sonnet_5_6_tokens_are_priced_at_its_own_row_with_no_stand_in(self):
+        pricing = json.loads((HERE / "pricing.json").read_text(encoding="utf-8"))
+        tokens = {"claude-sonnet-5-6": used(input=M, output=M, cacheRead=M, cacheWrite5m=M, cacheWrite1h=M)}
+        priced = price(tokens, pricing)
+        self.assertAlmostEqual(priced["usd"], 2 + 10 + 0.1 + 2.5 + 4)
+        self.assertEqual((priced["estimated"], priced["unpriced"]), (False, []))
+
+    def test_every_current_model_has_its_row_in_the_table(self):
+        pricing = json.loads((HERE / "pricing.json").read_text(encoding="utf-8"))
+        want = {"claude-opus-5-6": (4, 20, 0.2, 5, 8), "claude-sonnet-5-6": (2, 10, 0.1, 2.5, 4),
+                "claude-fable-5-2": (8, 40, 0.2, 10, 16), "claude-mythos-5-2": (8, 40, 0.2, 10, 16)}
+        for model, rates in want.items():
+            self.assertEqual(match(model, pricing), model)
+            self.assertEqual(tuple(pricing["models"][model][kind] for kind in TOKEN_KINDS), rates, model)
+
+
 class Unpriced(unittest.TestCase):
     def assert_counted(self, tokens, pricing, usd, unpriced):
         self.assertEqual(price(tokens, pricing), {"usd": usd, "estimated": True, "unpriced": unpriced})

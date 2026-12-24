@@ -104,6 +104,29 @@ class Base(unittest.TestCase):
         return folder
 
 
+class SettingsCommand(Base):
+    def test_the_settings_command_in_the_home_folder_comes_before_another_one_on_path(self):
+        home_bin = self.home / ".agents" / "bin"
+        home_bin.mkdir(parents=True)
+        (home_bin / "settings").write_text("#!/bin/sh\necho from-home\n", encoding="utf-8")
+        (home_bin / "settings").chmod(0o755)
+        other = self.tmp / "other"
+        other.mkdir()
+        (other / "settings").write_text("#!/bin/sh\necho from-path\n", encoding="utf-8")
+        (other / "settings").chmod(0o755)
+        os.environ["PATH"] = f"{other}{os.pathsep}{os.environ['PATH']}"
+        sys.path.insert(0, str(HERE))
+        self.addCleanup(sys.path.remove, str(HERE))
+        import budget
+        self.assertEqual(budget.settings_command(), [str(home_bin / "settings")])
+
+    def test_with_no_home_one_the_settings_command_on_path_is_used(self):
+        sys.path.insert(0, str(HERE))
+        self.addCleanup(sys.path.remove, str(HERE))
+        import budget
+        self.assertEqual(budget.settings_command(), [str(self.tmp / "shim" / "settings")])
+
+
 class StartBudget(Base):
     def test_with_no_budget_and_no_setting_start_says_off_and_creates_no_file(self):
         proc = self.start("--tool", "claude")
