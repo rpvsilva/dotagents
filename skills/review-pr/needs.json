@@ -1,1 +1,1 @@
-{"group": "pr-loop", "needs": {"pr-reviewer": "required", "security-audit": "optional", "security-reviewer": "optional", "build-epic": "optional", "remote-subagents": "optional", "remote": "optional"}, "agents": ["pr-reviewer"], "remote": ["pr-reviewer"]}
+{"group": "pr-loop", "needs": {"pr-reviewer": "required", "security-audit": "optional", "security-reviewer": "optional", "build-epic": "optional", "remote-subagents": "optional", "remote": "optional", "telemetry": "optional"}, "agents": ["pr-reviewer"], "remote": ["pr-reviewer"]}

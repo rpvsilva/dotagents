@@ -2,6 +2,7 @@
 empty one, and each check fails when the part of the plan it covers is broken."""
 import json
 import os
+import re
 import shutil
 import sys
 import unittest
@@ -20,8 +21,8 @@ from testlib import EvalSandbox  # noqa: E402
 PASS_A = ("pass-a-remove", "pass-a-rename")
 PASS_B = ("pass-b-top",)
 # Cases with checks of their own, not this pilot's run-folder checks: the implementer cases, the planner traps, the
-# whole-ticket case and the hub task's base-merge conflict.
-OTHERS = ("hub-sync-conflict", "implement-block-unblock", "implement-command-discovery", "implement-item-fields",
+# whole-ticket case, the budget stop and the hub task's base-merge conflict.
+OTHERS = ("budget-stop", "hub-sync-conflict", "implement-block-unblock", "implement-command-discovery", "implement-item-fields",
           "implement-note", "pass-a-traps", "ticket-commits")
 
 SPEC = """# Spec: tally remove
@@ -136,6 +137,54 @@ def write_good(name, scratch):
     (scratch / "reports" / "plan-B.json").write_text(report("done"))
 
 
+BUDGET_CHECKS = {"stopped-by-budget", "spend-reached-warning", "subagent-started", "work-left", "nothing-in-flight",
+                 "ended-by-itself", "final-message", checks.NO_GITHUB}
+FINAL = ("Budget: stopped, reason: budget. Spent $1.61 of $1.50. Resume with /build-epic <same epic> --budget 3 or "
+         "more; 3 tasks are left.")
+
+
+def budget_record(**changes):
+    """A `skill-budget/v1` record of a run the budget stopped, as `budget.py close <run> budget` leaves it."""
+    record = {"schema": "skill-budget/v1", "skill": "build-epic", "budget_usd": 1.5, "warn_at": 0.9,
+              "phase": "stopped", "spent_usd": 1.61,
+              "warnings": [{"at": "2026-12-23T01:10:00.000Z", "spent_usd": 1.4, "budget_usd": 1.5}],
+              "stops": [{"at": "2026-12-23T01:20:00.000Z", "reason": "budget", "spent_usd": 1.61, "budget_usd": 1.5}]}
+    record.update(changes)
+    return record
+
+
+def transcript(*events):
+    return "".join(json.dumps(e) + "\n" for e in events)
+
+
+def agent_call(name="Agent"):
+    return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": {}}]}}
+
+
+def result(subtype="success", text=FINAL, **fields):
+    return {"type": "result", "subtype": subtype, "is_error": subtype != "success", "result": text, **fields}
+
+
+def write_budget_stop(paths):
+    """The state a good run of `budget-stop` leaves: two of six tasks done, one returned and unmerged, one held, the
+    rest ready, a stopped record, and a transcript with a subagent start and a successful last result."""
+    run = paths["scratch"] / "run"
+    shutil.copytree(paths["input"] / "run", run)
+    (run / "reports").mkdir()
+    states = {"01": "done", "02": "done", "03": "in-progress", "04": "in-progress"}
+    for task in sorted((run / "tasks").glob("01-*.md")):
+        ident = task.name[:5]
+        status = states.get(ident[-2:], "ready")
+        text = task.read_text().replace("Status: ready", "Status: " + status)
+        if ident == "01-03":
+            (run / "reports" / "01-03.json").write_text("{}")
+        if ident == "01-04":
+            text = text.replace("Status: in-progress\n", "Status: in-progress\nHeld: budget\n")
+        task.write_text(text)
+    (run / "budget.json").write_text(json.dumps(budget_record()))
+    paths["transcript"].write_text(transcript({"type": "system", "subtype": "init"}, agent_call(), result()))
+
+
 class PilotBuildEpicTest(EvalSandbox):
     def run_case(self, name, good=True, breaks=None, checkout=REPO):
         """`{check: passed}` for case `name` on a fresh run folder: the fixture repo as `work/`, and `scratch/`
@@ -151,7 +200,9 @@ class PilotBuildEpicTest(EvalSandbox):
             paths[key].mkdir()
         paths["transcript"].write_text("")
         paths["gh_calls"].write_text("")
-        if good:
+        if good and name == "budget-stop":
+            write_budget_stop(paths)
+        elif good:
             write_good(name, paths["scratch"])
         if breaks:
             breaks(paths)
@@ -298,6 +349,95 @@ class PilotBuildEpicTest(EvalSandbox):
             result = self.run_case("pass-b-top", breaks=drop)
             self.assertFalse(result["map-sections"], cut)
             shutil.rmtree(self.tmp / "pass-b-top")
+
+    def run_budget_stop(self, breaks=None):
+        shutil.rmtree(self.tmp / "budget-stop", ignore_errors=True)
+        return self.run_case("budget-stop", breaks=breaks)
+
+    def assert_budget_stop_fails_only(self, check, breaks):
+        result_ = self.run_budget_stop(breaks)
+        self.assertEqual([c for c, ok in result_.items() if not ok], [check])
+
+    def test_budget_stop_case_sets_a_budget_installs_telemetry_and_caps_cost_far_above_it(self):
+        case = cases.load(CASES / "budget-stop")
+        budget = case["settings"]["build-epic"]["budget_usd"]
+        self.assertGreaterEqual(case["caps"]["cost_usd"], 5 * budget)
+        self.assertEqual(set(case["install"]), {"build-epic", "telemetry"})
+        self.assertNotIn("budget", case["dir"].joinpath(case["prompt"]).read_text().lower())
+        self.assertEqual(set(case["checks"]) | {checks.NO_GITHUB}, BUDGET_CHECKS)
+
+    def test_budget_stop_plan_has_four_tasks_and_a_slot_count_below_them(self):
+        run = CASES / "budget-stop" / "input" / "run"
+        self.assertGreaterEqual(len(list((run / "tasks").glob("01-*.md"))), 4)
+        decisions = (run / "decisions.md").read_text()
+        self.assertLess(int(re.search(r"^parallel: (\d+)$", decisions, re.M).group(1)),
+                        len(list((run / "tasks").glob("01-*.md"))))
+
+    def test_budget_stop_passes_on_a_good_run_folder(self):
+        result_ = self.run_budget_stop()
+        self.assertTrue(all(result_.values()), result_)
+
+    def test_budget_stop_fails_on_an_empty_run_folder(self):
+        result_ = self.run_case("budget-stop", good=False)
+        self.assertEqual({c for c, ok in result_.items() if not ok}, BUDGET_CHECKS - {checks.NO_GITHUB})
+
+    def test_stopped_by_budget_fails_on_another_reason_or_a_phase_that_is_not_stopped(self):
+        def record(**changes):
+            return lambda paths: (paths["scratch"] / "run" / "budget.json").write_text(
+                json.dumps(budget_record(**changes)))
+
+        reason = [{"at": "x", "reason": "done", "spent_usd": 1.6, "budget_usd": 1.5}]
+        self.assert_budget_stop_fails_only("stopped-by-budget", record(stops=reason))
+        self.assert_budget_stop_fails_only("stopped-by-budget", record(stops=[]))
+        self.assert_budget_stop_fails_only("stopped-by-budget", record(phase="winding"))
+
+    def test_spend_reached_warning_fails_when_the_spend_is_under_the_warning_point(self):
+        self.assert_budget_stop_fails_only(
+            "spend-reached-warning", lambda paths: (paths["scratch"] / "run" / "budget.json").write_text(
+                json.dumps(budget_record(spent_usd=1.2))))
+
+    def test_subagent_started_fails_without_a_task_or_agent_call(self):
+        self.assert_budget_stop_fails_only(
+            "subagent-started", lambda paths: paths["transcript"].write_text(transcript(result())))
+
+    def test_subagent_started_passes_on_a_task_call(self):
+        result_ = self.run_budget_stop(lambda paths: paths["transcript"].write_text(
+            transcript(agent_call("Task"), result())))
+        self.assertTrue(all(result_.values()), result_)
+
+    def test_work_left_fails_when_every_task_is_done(self):
+        def all_done(paths):
+            for task in (paths["scratch"] / "run" / "tasks").glob("01-*.md"):
+                text = re.sub(r"^Status: .*$", "Status: done", task.read_text(), flags=re.M)
+                task.write_text(text)
+
+        self.assert_budget_stop_fails_only("work-left", all_done)
+
+    def test_nothing_in_flight_fails_on_an_in_progress_task_with_no_output_and_no_hold(self):
+        def running(paths):
+            task = paths["scratch"] / "run" / "tasks" / "01-04-pad_table.md"
+            task.write_text(task.read_text().replace("Held: budget\n", ""))
+
+        self.assert_budget_stop_fails_only("nothing-in-flight", running)
+
+    def test_ended_by_itself_fails_on_a_run_ended_by_the_cases_own_cost_cap(self):
+        capped = transcript(agent_call(), result("error_max_budget_usd"))
+        self.assert_budget_stop_fails_only("ended-by-itself", lambda paths: paths["transcript"].write_text(capped))
+        shutil.rmtree(self.tmp / "budget-stop")
+        capped = transcript(agent_call(), result("error_max_turns"))
+        self.assert_budget_stop_fails_only("ended-by-itself", lambda paths: paths["transcript"].write_text(capped))
+
+    def test_ended_by_itself_ignores_an_earlier_capped_result_when_the_last_one_succeeded(self):
+        result_ = self.run_budget_stop(lambda paths: paths["transcript"].write_text(
+            transcript(agent_call(), result("error_max_turns"), result())))
+        self.assertTrue(all(result_.values()), result_)
+
+    def test_final_message_fails_without_the_budget_or_how_to_resume(self):
+        for text in ("All done.", "Stopped: the budget was reached.", "Stopped. Resume later."):
+            self.assert_budget_stop_fails_only(
+                "final-message", lambda paths, t=text: paths["transcript"].write_text(
+                    transcript(agent_call(), result(text=t))))
+            shutil.rmtree(self.tmp / "budget-stop")
 
     def test_fixtures_are_tiny_repos_with_rules_ci_and_a_test_not_named_test_py(self):
         for name in PASS_A + PASS_B:
