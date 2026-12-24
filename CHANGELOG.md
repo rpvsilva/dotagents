@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/rpvsilva/dotagents/compare/v2.2.0...v2.3.0) (2026-12-24)
+
+
+### Features
+
+* a skill run stays within the budget you set ([#673](https://github.com/rpvsilva/dotagents/issues/673)) ([611cae3](https://github.com/rpvsilva/dotagents/commit/611cae3767fa7e7c8deeadec311afde9afab57b5))
+
 ## [2.2.0](https://github.com/rpvsilva/dotagents/compare/v2.1.0...v2.2.0) (2026-12-18)
 
 
