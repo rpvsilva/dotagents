@@ -10,6 +10,7 @@
 # remote-agent runs in the current folder, the worktree (the subagent call's cwd).
 # Stdout: the run's result.json (`remote-agent result <name>`), and nothing else: remote-agent's own stdout goes to
 # stderr. Stderr: remote-agent's progress lines, as they come (pi-subagents keeps them in the run's stderr log).
+# A start remote-agent holds for the run's budget (`remote-agent: held: budget ...`) prints no result.json: no run was made.
 # Exit: 0 when remote-agent exits 0 (applied) or 3 (no changes), so pi-subagents marks both complete; else
 # remote-agent's own code (4 the patch did not apply, 5 the usage limit, ...); 2 when the task line is wrong.
 # REMOTE_AGENT names another remote-agent to run (the tests' stub).
@@ -39,9 +40,13 @@ if jq -e '.for_run != null' <<<"$spec" >/dev/null; then args+=(--for-run "$(jq -
 # NUL-separated, so a path holding a newline stays one path.
 while IFS= read -r -d '' a; do args+=(--attach "$a"); done < <(jq -j '.attach // [] | .[] | ., "\u0000"' <<<"$spec")
 
+errlog="$(mktemp)"
+trap 'rm -f "$errlog"' EXIT
 set +e
-tail -n +2 <<<"$input" | "$ra" "${args[@]}" - >&2
-code=$?
+# remote-agent's stdout goes to stderr, and its stderr is kept as well as shown, to see a held start.
+tail -n +2 <<<"$input" | "$ra" "${args[@]}" - 2>&1 >&2 | tee "$errlog" >&2
+code=${PIPESTATUS[1]}
 set -e
-"$ra" result "$name" || true
+# A start held for the run's budget made no run folder: `result` would print an older run of that name.
+if ! grep -q '^remote-agent: held: budget ' "$errlog"; then "$ra" result "$name" || true; fi
 case "$code" in 0 | 3) exit 0 ;; *) exit "$code" ;; esac
