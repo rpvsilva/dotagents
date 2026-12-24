@@ -21,7 +21,7 @@ Input: the PR number. Optional: `--budget <usd>`, what the run may spend ([Budge
 
 1. **Learn the rules** ([how](../_shared/conventions.md#learn-the-rules); notes file `.agents/review-pr-notes.md`). Done when you know which files hold the repo's rules and which identity to post as.
 
-   **Budget.** Run alone (not called by `build-epic`, and no `--run`), follow [Budget](../_shared/conventions.md#budget) with `budget.py start --name <PR> --skill review-pr [--budget <usd>]`; with a budget set, its `run=<folder>` line is the `<run>` below, and step 3 runs `init_run.py` on that folder instead of making a scratch one; with none, `<run>` is the scratch folder step 3 makes, as without a budget. Called by `build-epic` or given `--run`, start no budget: the outer run's `check` covers you. Exit 4: give the human the line and end.
+   **Budget.** Run alone (not called by `build-epic`, and no `--run`), follow [Budget](../_shared/conventions.md#budget): when a budget is given or set, or `~/.agents/runs/<repo>/review-pr-<PR>/` holds a `budget.json`, run `budget.py start --name <PR> --skill review-pr [--budget <usd>]`; with a budget, its `run=<folder>` line is the `<run>` below, and step 3 runs `init_run.py` on that folder instead of making a scratch one; with none, `<run>` is the scratch folder step 3 makes, as without a budget. Called by `build-epic` or given `--run`, start no budget: the outer run's `check` covers you. Exit 4: give the human the line and end.
 
 2. **Check out the PR head** in its own git worktree: `git fetch origin pull/<n>/head && git worktree add --detach <path> FETCH_HEAD`. Done when the worktree's HEAD matches `gh pr view <n> --json headRefOid`.
 
@@ -48,7 +48,7 @@ Input: the PR number. Optional: `--budget <usd>`, what the run may spend ([Budge
 
    With `--dry-run`, show each output rendered (`python3 -I ../_shared/protocol/render.py <role> <file>`) and its note instead of posting. Done when each review URL exists, or the rendered outputs are shown.
 
-6. **Clean up**: `git worktree remove <path>` (`--force` when a remote reviewer left changes in it). With a budget started here, close it: `budget.py close <run> done` when every review is posted, `budget.py close <run> budget` when the stop left a reviewer unrun or a review unposted.
+6. **Clean up**: `git worktree remove <path>` (`--force` when a remote reviewer left changes in it). With a budget started here, close it: `budget.py close <run> done` when every review is posted (with `--dry-run`, none is: close `budget` only if a reviewer was left unrun, else `done`), `budget.py close <run> budget` when the stop left a reviewer unrun or a review unposted.
 
 ## Report
 
