@@ -14,13 +14,13 @@ Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, 
 
 ## Steps
 
-1. **Set up.** [Learn the rules](../_shared/conventions.md#learn-the-rules) with notes file `.agents/to-epic-notes.md` and the `tracker`, `labels` and `issue_template` Settings, falling back to the repo's issue templates (`.github/ISSUE_TEMPLATE/`) and existing labels. Create the run folder. Done when you can name the tracker, the identity and the labels (or know there are none).
+1. **Set up.** [Learn the rules](../_shared/conventions.md#learn-the-rules) with notes file `.agents/to-epic-notes.md` and the `tracker`, `labels` and `issue_template` Settings, falling back to the repo's issue templates (`.github/ISSUE_TEMPLATE/`) and existing labels. Create the run folder, or reuse it. With a budget, call `python3 -I ../_shared/budget.py start <run> --skill to-epic [--budget <usd>]` ([Budget](../_shared/conventions.md#budget)): on exit 4, give the human the line and end. Done when you can name the tracker, the identity and the labels (or know there are none).
 
-2. **Read the sources.** Read short text (under about 100 lines: a pasted paragraph, a page of notes) yourself. For each longer source, and each link, start a `source-reader` subagent with [reader-brief.md](reader-brief.md) as in [Subagents](../_shared/conventions.md#subagents), and run them in parallel. Its role is `reader` ([Protocol](../_shared/conventions.md#protocol)): write its prompt with `python3 -I ../_shared/protocol/prompt.py reader source=<path or link> note=<run>/sources/<name>.md output=<run>/reports/<name>.json --out <run>/prompts/<name>.md` and hand it that file. Check its final message with `python3 -I ../_shared/protocol/check.py reader output <run>/reports/<name>.json --message -` (the message on stdin) and act on the line as Protocol says; on `OK reader blocked`, read that source yourself, or name it as unread in step 5. Done when every source is read or has a note.
+2. **Read the sources.** Read short text (under about 100 lines: a pasted paragraph, a page of notes) yourself. For each longer source, and each link, start a `source-reader` subagent with [reader-brief.md](reader-brief.md) as in [Subagents](../_shared/conventions.md#subagents), and run them in parallel. A source with a note in `<run>/sources/` is already read: skip it. Run `budget.py check <run>` before each reader (with no budget, skip it); on exit 3 (warned) or 4 (spent) start none: read each unread source under about 100 lines yourself, and the draft names the rest as unread. Check again as each reader returns. Its role is `reader` ([Protocol](../_shared/conventions.md#protocol)): write its prompt with `python3 -I ../_shared/protocol/prompt.py reader source=<path or link> note=<run>/sources/<name>.md output=<run>/reports/<name>.json --out <run>/prompts/<name>.md` and hand it that file. Check its final message with `python3 -I ../_shared/protocol/check.py reader output <run>/reports/<name>.json --message -` (the message on stdin) and act on the line as Protocol says; on `OK reader blocked`, read that source yourself, or name it as unread in step 5. Done when every source is read, has a note, or (after the warning) is named as unread.
 
 3. **Check the tracker** for open issues that already cover part of the material (search by the key terms of each need). Done when each need is matched to an existing issue or marked new.
 
-4. **Draft `draft.md`**:
+4. **Draft `draft.md`**. When `budget.py check <run>` says spent (exit 4), close the run (`budget.py close <run> budget`) and stop here, before drafting or creating any issue:
    - **Epic**: title, `Goal`, `Why`, `Scope`, `Out of scope`.
    - **Issues**, each an outcome a user would notice: title, what and why, `Acceptance criteria` (checkboxes), `Blocked by` (other issues in the draft), `Source` (the passage it came from: file and section, link, or a short quote). No file paths, code or implementation steps. An existing issue from step 3 appears as `reuse #<n>` with one line on why it fits.
    - **Open questions**: each with the answer you assumed in the draft.
@@ -36,6 +36,10 @@ Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, 
 
    Done when the epic lists every issue as a sub-issue.
 
+## Resume
+
+A rerun on the same run folder, with a higher budget, reads only the sources with no note in `<run>/sources/`. It creates no issue twice: step 3's search finds those already on the tracker, and they appear as `reuse #<n>`. A run with all its work finished closes with `budget.py close <run> done`.
+
 ## Report
 
-The epic's link, one line per issue (number, title, new or reused, blocked by), and the next step: `/build-epic <epic link>`.
+`budget.py show <run>` as printed (nothing with no budget), the epic's link, one line per issue (number, title, new or reused, blocked by), and the next step: `/build-epic <epic link>`.
