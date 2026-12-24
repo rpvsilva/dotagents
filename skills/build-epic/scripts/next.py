@@ -36,6 +36,8 @@ build at once, in this order:
   merge <TT-NN>        a finished task, reviewed when high tier (one per ticket); a review whose findings
                        file `reviews/<TT-NN>-<sha7>-findings.md` exists waits for its fix instead      build.md
   start <TT>           a `ready` ticket whose `Blocked by` tickets are all `merged`        build.md
+  reissue <TT-NN>      an in-progress task `resume.py` kept (`Held: reissue`, work in its worktree, no output): start
+                       its implementer again in the same worktree, nothing recreated        build.md
   dispatch <TT-NN> [hub]   a ready task of a building ticket: blockers done, Writes disjoint from every task
                            in flight or dispatched above, while a slot is free             build.md
   ship <TT> open|review|triage|re-review|merge   a building ticket whose tasks are all done          ship.md
@@ -58,7 +60,7 @@ line is printed or acted on, and no `agent` or `remote` line follows; `finish`, 
 `wait` and `human` go on, and `--returned`, `--reviewed`, `--triaged` and `--wait` still record what comes back. A
 planner or explorer already running shows as a `wait` line. Once the budget is spent (phase `spent` or `stopped`),
 only `finish`, `ship post` and `wait` remain: no merge, no Checks run, no PR opened. A task marked `Held: budget`
-(`task_prompt.py` refused its prompt) gives no `finish`, `merge` or `wait` line while the budget holds. A ticket
+(`task_prompt.py` refused its prompt), or `Held: reissue` (`resume.py` kept it), gives no `finish`, `merge` or `wait` line while the budget holds. A ticket
 waiting on a human or another ticket does not keep the run open: `--wait` returns at once on `report run budget`. One
 call measures at most once every 30 seconds, and always before a start is printed or made. With no budget, none of
 this applies and no file is written.
@@ -71,7 +73,7 @@ review at the ticket branch's tip on that line (`Triage: <sha7> fix|none, ...`) 
 
 `--go` does, once the run is approved, every action that needs no decision, then prints what is left. It repeats
 until nothing more moves: `start` (`start_ticket.py`), `finish` (`finish_task.py`, the commit titled as the task),
-`dispatch` (`start_task.py`, then `task_prompt.py`, `--remote` for a task with no sync conflict when
+`reissue` (`task_prompt.py` alone, `--remote` as for a dispatch: the worktree, its work and its branch stay), `dispatch` (`start_task.py`, then `task_prompt.py`, `--remote` for a task with no sync conflict when
 `decisions.md` says `remote: on`, as `setup.py` records it; `--remote` or `--local` given to any of these calls
 overrides it), `merge` (`merge_task.py`) once no agent waits to be started, and a ticket's `ship open` and `ship merge`
 (`ship_ticket.py`; `--no-ship` leaves those two as `ship` lines, for a run told to stop before shipping). It never
@@ -321,7 +323,7 @@ SETUP_KEEP = {budget.WINDING: ("init", "rules", "wait", "human"), budget.SPENT: 
 # the waits that need no run: on a human, another ticket, or a start the budget holds back
 IDLE = re.compile(r"wait \S+ (human approval|on ticket |review-fixes|fix)")
 # the lines the orchestrator or `--go` answers with a start: the spend is measured before each
-STARTING = ("plan", "explore", "start", "dispatch", "review")
+STARTING = ("plan", "explore", "start", "dispatch", "review", "reissue")
 
 
 def allowed(line, phase, setup=False):
@@ -343,8 +345,13 @@ def starting(line):
 
 
 def held_task(text, phase):
-    """A task `task_prompt.py` marked `Held: budget` while the budget holds."""
-    return phase != budget.OPEN and (runfolder.header(text, "Held") or "").strip() == "budget"
+    """A task `task_prompt.py` marked `Held: budget`, or `resume.py` marked `Held: reissue`, while the budget holds."""
+    return phase != budget.OPEN and (runfolder.header(text, "Held") or "").strip() in ("budget", "reissue")
+
+
+def to_reissue(text):
+    """A task `resume.py` kept for its implementer to start again: `Held: reissue`, no report, no `Finished:`."""
+    return (runfolder.header(text, "Held") or "").strip() == "reissue"
 
 
 def build_actions(run, d, slots, phase=budget.OPEN):
@@ -355,6 +362,7 @@ def build_actions(run, d, slots, phase=budget.OPEN):
         repo = None
     order = sorted(r.tickets, key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0, n))
     human, finish, review, merge, start, dispatch, ship, wait = [], [], [], [], [], [], [], []
+    reissue = []
     busy_writes, held, skipped = set(), 0, False
     for tt in order:
         for ident, path, text in r.tasks.get(tt, {}).values():
@@ -394,6 +402,8 @@ def build_actions(run, d, slots, phase=budget.OPEN):
             if not runfolder.header(text, "Finished"):
                 if reported and fresh:
                     finish.append(f"finish {ident}  (build.md)")
+                elif to_reissue(text):
+                    reissue.append(f"reissue {ident}  (build.md)")
                 elif (run / "remote" / f"{ident}.pid").is_file():
                     wait.append(f"wait {ident} remote  (build.md)")
                 else:
@@ -421,7 +431,7 @@ def build_actions(run, d, slots, phase=budget.OPEN):
             free -= 1
         if tasks and all(r.status(t) == "done" for _, _, t in tasks.values()):
             ship.append(ship_action(run, r, tt, repo))
-    lines = human + [s for s in ship if s.startswith("human ")] + finish + review + merge + start + dispatch
+    lines = human + [s for s in ship if s.startswith("human ")] + finish + review + merge + start + reissue + dispatch
     lines += [s for s in ship if not s.startswith("human ")] + wait
     if phase != budget.OPEN:
         kept = [ln for ln in lines if allowed(ln, phase)]
@@ -446,6 +456,8 @@ HOW = {
                "the ticket's deep review)"),
     "merge": "`next.py <run> --go` merges it", "start": "`next.py <run> --go` starts it",
     "dispatch": "`next.py <run> --go` prepares it",
+    "reissue": ("`next.py <run> --go` starts its implementer again in the same worktree (`task_prompt.py`, no "
+                "`start_task.py`): its uncommitted work and branch stay; start the `agent` line it prints"),
     "wait": "a remote run `next.py <run> --go` started: `next.py <run> --wait` collects it once it ends",
     "post": "verify each finding of the output (and of its `-security.json` beside it, when there is one) against the "
             "code, then `next.py <run> --reviewed <id> <output> [--note <your verification>]` for each, with "
@@ -720,6 +732,9 @@ def go(run, remote, out, ship=True, gate=None):
             elif act == "review" and line not in tried:
                 tried.add(line)
                 launches += prepare_task_review(run, ident)
+            elif act == "reissue":  # the worktree, its work and its branch stay as they are: no `start_task.py`
+                launches.append(launch(run, ident, remote))
+                moved = True
             elif act == "dispatch":
                 res, rc = script("start_task", run, ident)
                 out.append(res)

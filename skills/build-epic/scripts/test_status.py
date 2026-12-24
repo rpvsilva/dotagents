@@ -342,6 +342,20 @@ class BudgetResumeTest(unittest.TestCase):
         self.assertTrue((self.run_dir / "worktrees" / "01-01").is_dir())
         self.assertEqual(json.loads((self.run_dir / "budget.json").read_text())["phase"], "stopped")
 
+    def test_the_real_budget_script_keeps_a_stopped_run_stopped_at_the_same_budget_and_reopens_it_at_a_higher_one(self):
+        t = self.add_task("01-01", "in-progress")
+        self.hold("01-01")
+        before = t.read_text(encoding="utf-8")
+        p = self.kit.step(RESUME, self.run_dir, "--budget", "25", cwd=self.clone)  # no stub: skills/_shared/budget.py
+        self.assertRegex(p.stdout, r"^OK run stopped Budget: ")
+        self.assertEqual(t.read_text(encoding="utf-8"), before)
+        self.assertEqual(json.loads((self.run_dir / "budget.json").read_text())["phase"], "stopped")
+        p = self.kit.step(RESUME, self.run_dir, "--budget", "60", cwd=self.clone)
+        self.assertRegex(p.stdout, r"^OK run resumed ", p.stdout + p.stderr)
+        record = json.loads((self.run_dir / "budget.json").read_text())
+        self.assertEqual((record["budget_usd"], record["phase"]), (60, "open"))
+        self.assertEqual(self.held("01-01"), "none")
+
     def test_a_resume_with_no_flag_and_the_recorded_budget_prints_the_stop_too(self):
         p = self.kit.step(RESUME, self.run_dir, cwd=self.clone)
         self.assertRegex(p.stdout, r"^OK run stopped Budget: ")
@@ -414,6 +428,18 @@ class BudgetResumeTest(unittest.TestCase):
         self.assertEqual((wt / "new.py").read_text(encoding="utf-8"), "x = 1\n")
         self.assertEqual((wt2 / "two.py").read_text(encoding="utf-8"), "x = 2\n")
         self.assertEqual(self.resume("--budget", "60"), "OK run resumed 0 actions reissue=01-01,01-02")  # still offered
+
+    def test_a_resumed_run_starts_a_kept_task_again_with_next_go_alone(self):
+        self.add_task("01-01", "in-progress")
+        self.hold("01-01")
+        keep = write(self.run_dir / "worktrees" / "01-01" / "new.py", "x = 1\n")  # uncommitted
+        self.plan()
+        self.assertEqual(self.resume("--budget", "60"), "OK run resumed 0 actions reissue=01-01")
+        lines = self.drive("next", "--go", "--no-ship").splitlines()
+        self.assertEqual(len([ln for ln in lines if ln.startswith("agent 01-01 ")]), 1, lines)
+        self.assertEqual(keep.read_text(encoding="utf-8"), "x = 1\n")
+        self.assertEqual(self.held("01-01"), "none")
+        self.assertEqual(self.next_lines()[0], "wait 01-01 implementer")
 
     def test_a_held_task_with_a_finished_line_keeps_its_work_and_goes_on_to_its_merge(self):
         self.add_task("01-01", "in-progress")
