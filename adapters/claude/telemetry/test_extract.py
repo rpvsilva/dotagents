@@ -649,6 +649,82 @@ class Whole(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout)["sessionId"], "spans")
 
 
+def budgeted_repo(folder, session, record="default", pointer=True):
+    """A git repo under folder with a run folder holding a budget record, and session's pointer to it."""
+    top = Path(folder).resolve() / "repo"
+    subprocess.run(["git", "init", "-q", str(top)], check=True)
+    run_dir = Path(folder).resolve() / "run"
+    run_dir.mkdir()
+    if record == "default":
+        record = json.dumps({
+            "schema": "skill-budget/v1", "skill": "build-epic", "repo": "/secret/repo", "cwd": "/secret/cwd",
+            "tool": "claude", "budget_usd": 25, "warn_at": 0.9, "source": "flag", "enforced": True, "why": None,
+            "phase": "winding", "stretches": [], "remote": {}, "spent_usd": 22.6, "estimated": False,
+            "unpriced": [], "stale": None,
+            "warnings": [{"at": "2026-12-23T01:00:00.000Z", "spent_usd": 22.6, "budget_usd": 25}],
+            "stops": []})
+    if record is not None:
+        (run_dir / "budget.json").write_text(record, encoding="utf-8")
+    if pointer:
+        (top / ".git" / "skill-runs").mkdir()
+        (top / ".git" / "skill-runs" / f"{session}.json").write_text(json.dumps({"runs": [str(run_dir)]}))
+    return top, run_dir
+
+
+class SavedBudget(unittest.TestCase):
+    def saved(self, top):
+        return run("--session", str(FIXTURES / "spans.jsonl"), "--cwd", str(top))
+
+    def test_a_budgeted_run_is_saved_with_its_figures_and_no_path_or_repo_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans")
+            run_ = self.saved(top)
+        self.assertEqual(run_["budgets"], [{
+            "skill": "build-epic", "budget_usd": 25, "warn_at": 0.9, "enforced": True, "phase": "winding",
+            "spent_usd": 22.6, "estimated": False,
+            "warnings": [{"at": "2026-12-23T01:00:00.000Z", "spent_usd": 22.6, "budget_usd": 25}], "stops": []}])
+        self.assertNotIn("/secret", json.dumps(run_["budgets"]))
+        self.assertEqual(run_["schemaVersion"], 6)
+
+    def test_a_session_with_no_budgeted_run_has_no_budgets_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "other-session")
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_missing_pointer_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans", pointer=False)
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_deleted_run_folder_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, run_dir = budgeted_repo(folder, "spans")
+            (run_dir / "budget.json").unlink()
+            run_dir.rmdir()
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_damaged_record_leaves_the_field_out(self):
+        for text in ("{not json", "[]", '{"skill": "x"}', ""):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as folder:
+                top, _ = budgeted_repo(folder, "spans", record=text)
+                self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_damaged_pointer_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans")
+            (top / ".git" / "skill-runs" / "spans.json").write_text('{"runs": 3}')
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_folder_that_is_no_longer_a_git_repo_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans")
+            shutil.rmtree(top / ".git")
+            env = {"GIT_CEILING_DIRECTORIES": str(Path(folder).resolve())}
+            proc = extract("--session", str(FIXTURES / "spans.jsonl"), "--cwd", str(top), env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("budgets", json.loads(proc.stdout))
+
+
 class RepoAndDate(unittest.TestCase):
     def test_repo_is_the_git_top_level_of_cwd(self):
         with tempfile.TemporaryDirectory() as folder:
