@@ -39,6 +39,16 @@ def _isolate_settings():
     shim.write_text(f'#!/bin/sh\nexec bash {shlex.quote(str(REPO_SETTINGS))} "$@"\n', encoding="utf-8")
     shim.chmod(0o755)
     os.environ["HOME"] = str(home)
+    for declared in SCRIPTS.parents[2].glob("**/settings.json"):  # a Setting's env var: the caller's value never leaks in
+        if "node_modules" in declared.parts or ".git" in declared.parts:
+            continue
+        try:
+            decls = json.loads(declared.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for d in decls.values() if isinstance(decls, dict) else ():
+            if isinstance(d, dict) and isinstance(d.get("env"), str):
+                os.environ.pop(d["env"], None)
     os.environ["PATH"] = str(shim.parent) + os.pathsep + os.environ.get("PATH", "")
 
 
