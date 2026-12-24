@@ -29,6 +29,7 @@ Each remote run takes a **remote slot**, not a local one: at most `settings get 
    - **3**: no changes; act on the output.
    - **4**: the worktree changed after the snapshot; run it again.
    - **5**: the account hit its usage limit, so every remote run will fail the same way until it resets. Hold every new remote run, let the running ones end, and tell the human the reset time from stderr. The task that hit the limit waits with the held ones. Resume once that time has passed, or sooner when the human switches the account.
+   - **A `remote-agent: held: budget` line on stderr (exit 1)**: nothing started, and the run made no folder, so read no `result.json` for it. The calling skill's run is past its budget warning: the task stays not started, is not `blocked`, and the skill acts as the shared [Budget](../_shared/conventions.md#budget) section says. This is not the usage limit (exit 5), whose rule above is unchanged.
    - **Anything else**: treat it as `blocked`, with the last lines of stderr as the reason. When two runs in a row fail the same way within a minute, the backend is down: hold every new remote run until `remote-agent ready` exits 0 again.
 
    Then, whatever the exit code, read `killed` and `lost`:
