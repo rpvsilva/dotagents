@@ -223,5 +223,27 @@ class StateTest(unittest.TestCase):
         self.assertRegex(p.stdout, r"^FAIL run no-run-folder: .*nope\n$")
 
 
+    # Budget
+
+    def test_state_has_one_budget_line_with_the_spend_the_budget_and_the_phase_only_with_a_record(self):
+        _, text = self.state()
+        self.assertNotIn("Budget:", text)
+        write(self.run_dir / "budget.json", json.dumps({"schema": "skill-budget/v1", "budget_usd": 25,
+                                                        "spent_usd": 22.6049, "phase": "winding"}))
+        _, text = self.state()
+        self.assertEqual([ln for ln in text.splitlines() if ln.startswith("Budget:")],
+                         ["Budget: $22.60 of $25, winding"])
+        self.assertLessEqual(len(text.splitlines()), 40)
+        write(self.run_dir / "budget.json", json.dumps({"schema": "skill-budget/v1", "budget_usd": 2.5,
+                                                        "spent_usd": 3.1, "phase": "stopped"}))
+        _, text = self.state()
+        self.assertIn("Budget: $3.10 of $2.5, stopped\n", text)
+
+    def test_a_record_with_the_budget_off_adds_no_budget_line(self):
+        write(self.run_dir / "budget.json", json.dumps({"schema": "skill-budget/v1", "budget_usd": None,
+                                                        "spent_usd": 0, "phase": "open"}))
+        self.assertNotIn("Budget:", self.state()[1])
+
+
 if __name__ == "__main__":
     unittest.main()

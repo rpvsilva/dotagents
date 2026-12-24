@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -136,6 +137,35 @@ class SavedRuns(unittest.TestCase):
         write(folder, "c.json", run("c", "2026-10-02T10:00:00.000Z"))
         runs, _ = saved_runs([folder])
         self.assertEqual([r["sessionId"] for r in runs], ["b", "c", "a"])
+
+
+class ReadersAcceptBudgets(unittest.TestCase):
+    """compare, analyse and report print the same for a saved run with a `budgets` field as without it."""
+    HERE = Path(__file__).parent
+    BUDGETS = [{"skill": "build-epic", "budget_usd": 25, "warn_at": 0.9, "enforced": True, "phase": "stopped",
+                "spent_usd": 25.1, "estimated": False,
+                "warnings": [{"at": "2026-12-23T01:00:00.000Z", "spent_usd": 22.6, "budget_usd": 25}],
+                "stops": [{"at": "2026-12-23T02:00:00.000Z", "reason": "budget", "spent_usd": 25.1,
+                           "budget_usd": 25}]}]
+
+    def test_each_reader_prints_the_same_with_and_without_the_field(self):
+        base = json.loads((self.HERE / "fixtures" / "run-steps.json").read_text(encoding="utf-8"))
+        skill = next(s["skill"] for s in base["spans"] if s["skill"])
+        base.setdefault("sessionId", "budgeted")
+        outputs = {}
+        for label, extra in (("without", {}), ("with", {"budgets": self.BUDGETS})):
+            with tempfile.TemporaryDirectory() as folder:
+                saved = Path(folder) / "run.json"
+                saved.write_text(json.dumps({**base, **extra}), encoding="utf-8")
+                commands = {"compare": ["compare.py", "--dir", folder], "analyse": ["analyse.py", skill, "--dir", folder],
+                            "report": ["report.py", str(saved), "--today", "2026-12-24"]}
+                for name, argv in commands.items():
+                    proc = subprocess.run([sys.executable, str(self.HERE / argv[0]), *argv[1:]],
+                                          capture_output=True, encoding="utf-8")
+                    self.assertEqual(proc.returncode, 0, f"{name} {label}: {proc.stderr}")
+                    outputs[(name, label)] = proc.stdout
+        for name in ("compare", "analyse", "report"):
+            self.assertEqual(outputs[(name, "with")], outputs[(name, "without")], name)
 
 
 class RunDate(unittest.TestCase):

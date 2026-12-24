@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import testkit  # noqa: E402,F401 - isolates the `settings` command
 NEXT = HERE / "next.py"
 DECIDE = HERE / "decide.py"
 

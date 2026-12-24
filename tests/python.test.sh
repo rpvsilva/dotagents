@@ -9,8 +9,14 @@
 set -euo pipefail
 
 # `<file> <folder>...`: the test folders whose code reads or runs <file> by path, so a change to it alone runs them too.
-READERS="adapters/claude/telemetry/extract.py evals evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry
-skills/telemetry/pricing.json evals evals/_runner evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry
+READERS="adapters/claude/telemetry/extract.py evals evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry skills/telemetry skills/_shared
+adapters/pi/telemetry/extract.py skills/telemetry skills/_shared
+adapters/opencode/telemetry/extract.py skills/telemetry skills/_shared
+adapters/codex/telemetry/extract.py skills/telemetry skills/_shared
+adapters/cursor/telemetry/extract.py skills/telemetry skills/_shared
+adapters/claude/telemetry/fixtures/spans.jsonl skills/telemetry skills/_shared
+adapters/claude/telemetry/fixtures/run-twice.jsonl skills/telemetry skills/_shared
+skills/telemetry/pricing.json skills/_shared evals evals/_runner evals/_runner/adapters adapters/pi/telemetry adapters/opencode/telemetry adapters/codex/telemetry adapters/cursor/telemetry
 install.sh evals evals/_runner evals/_runner/adapters
 scripts/parts.sh evals evals/_runner evals/_runner/adapters tools/apm-study
 scripts/capped evals evals/_runner evals/_runner/adapters
@@ -21,15 +27,19 @@ skills/build-epic/plan_check.py evals evals/_baseline/402
 skills/build-epic/scripts/status.py evals/_baseline/402
 skills/build-epic/scripts/resume.py evals/_baseline/402
 evals/_baseline/402/quality.py evals/_baseline/402 evals/_baseline/16
-scripts/settings.sh evals
-skills/_shared/settings.json evals
-skills/build-epic/settings.json evals
+scripts/settings.sh evals skills/_shared
+skills/_shared/settings.json evals skills/_shared
+skills/_shared/budget.py skills/build-epic/scripts
+skills/build-epic/settings.json evals skills/_shared
 docs/evals.md evals evals/_runner
+skills/telemetry/spend.py skills/_shared
+skills/telemetry/fixtures/budget.json skills/_shared
+skills/telemetry/price.py skills/_shared
 skills/telemetry/run_metrics.py evals/_results
 skills/telemetry/compare_runs.py evals/_results
 skills/telemetry/report.py evals/_results
 skills/telemetry/pricing.json evals/_results
-adapters/claude/telemetry/extract.py evals/_results
+adapters/claude/telemetry/extract.py evals/_results skills/_shared
 evals/_runner/results.py evals/_results
 evals/_runner/verdict.py evals/_results
 evals/grade.py evals/_results

@@ -6,7 +6,11 @@ disable-model-invocation: true
 
 Take one PR (or a few coupled ones sharing a branch) from **red** to **green**: reproduce the failure, fix its root cause, push. Merging belongs to whoever started you.
 
-Inputs: the PR number(s). When an orchestrator started you, its message may also carry the branch, the repo's commands, and an **extra brief**: steps for its kind of PR (e.g. Renovate's lock regeneration). Rules in the extra brief and the Lessons in `.agents/fix-pr-notes.md` override the steps below.
+Inputs: the PR number(s). Optional: `--budget <usd>`, what the run may spend ([Budget](../_shared/conventions.md#budget)). When an orchestrator started you, its message may also carry the branch, the repo's commands, and an **extra brief**: steps for its kind of PR (e.g. Renovate's lock regeneration). Rules in the extra brief and the Lessons in `.agents/fix-pr-notes.md` override the steps below.
+
+## Budget
+
+Only when the human started you. Started by another skill, or as the `pr-fixer` agent, you keep no budget and skip this section: you are in that case when your message names an orchestrator, or you were started as a subagent. Otherwise, follow [Budget](../_shared/conventions.md#budget): `budget.py start --name <PR> --skill fix-pr [--budget <usd>]` first, when a budget is given or set, or `~/.agents/runs/<repo>/fix-pr-<PR>/` holds a `budget.json` (with none, skip this section) (exit 4: give the human the line and end; with a budget set, its `run=<folder>` line is the `<run>` of every `check`, `close` and `show` below), and `budget.py check <run>` before each of steps 3 to 6. You start no subagent, so on winding down (exit 3) go on. Once spent (exit 4), stop before the next step and report the branch: what is committed, what is pushed, what still fails. Close with `budget.py close <run> done` or `budget`, and put `budget.py show <run>` in the report.
 
 ## Steps
 

@@ -1,4 +1,6 @@
 {
   "byline": { "shared": true },
-  "tier_max_lines": { "kind": "int", "default": 600, "min": 1, "meaning": "A PR adding more lines than this to source files (not tests or docs) is high risk tier, whatever else it does." }
+  "tier_max_lines": { "kind": "int", "default": 600, "min": 1, "meaning": "A PR adding more lines than this to source files (not tests or docs) is high risk tier, whatever else it does." },
+  "budget_usd": { "shared": true },
+  "budget_warn": { "shared": true }
 }

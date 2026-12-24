@@ -2,6 +2,10 @@
 
 `next.py <run> --go`, `--wait` and `--returned <TT-NN>` run `start`, `dispatch`, `finish` and `merge` themselves and print each script's line; the sections below say what those lines mean and what to do on a `FAIL`. Run a script yourself only when `next.py` without `--go` names its action.
 
+## When the budget holds
+
+After `next.py` prints the budget's warning line, no `start`, `dispatch`, `review` or `ship review` line comes, and `--go` prepares no agent or remote run: a returned task is still recorded (`--returned`), finished and merged, and the ticket PR opened and merged, until the budget is reached; then only `finish` and `ship post` lines remain, with no merge, no Checks run and no PR opened. `task_prompt.py` refuses a resolver, a `--failure` retry, a `--reissue` or a `--cap` retry then (`FAIL <TT-NN> budget`) and marks the task `Held: budget`: leave it, and start no agent for it; `next.py` gives it no `finish`, `merge` or `wait` line while the budget holds, and a resume with a higher budget picks it up. Never start a review-fixes task or a resolver by hand while the budget holds. `report run budget` is the last line: the run is over for now.
+
 ## `start <TT>`
 
 `start_ticket.py <run> <TT>` makes the ticket's branch (its `Branch` line) from the run's base, here and on origin, sets it `building` and marks its issues started: the `in progress` label, assigned to the human (`OK TT building branch=<b> base=<sha7>`). With `started=manual` on its line (the `in_progress` Setting names a project field, or another tracker), mark the issues started yourself as that Setting says. `FAIL TT push` leaves it `ready`.
@@ -13,6 +17,10 @@ All dispatch lines at once:
 1. `start_task.py <run> <TT-NN>` adds `worktrees/TT-NN` on a new task branch from the ticket branch and sets the task `in-progress` (`OK TT-NN in-progress wt=<path> tip=<sha7>`). For a `hub` task it also merges the run's base in (`synced=<sha7>`); when that merge conflicts it adds `conflict=<files>` and leaves the markers for the implementer: add `--sync <files>` below, and run that task here, never remotely.
 2. `task_prompt.py <run> <TT-NN> [--sync <files>]` writes the prompt and prints `OK TT-NN local prompt=<file> agent=epic-implementer`. Start that agent with the file's text, description `implement: TT-NN <title>`.
 3. **Remotely** (remote is on and the task has no `--sync`): `task_prompt.py <run> <TT-NN> --remote` prints `OK TT-NN remote prompt=<file> args=<arguments>`; `next.py` starts `~/.agents/bin/remote-agent` with them itself, detached, its stdout to `<run>/remote/TT-NN.out`, its stderr to `<run>/remote/TT-NN.log` and its exit code to `<run>/remote/TT-NN.exit`, and prints `remote TT-NN started log=<file>`; `next.py --wait` (or any later `--go`, `--returned` or `--reviewed`) collects it once it ends, its output moved to `<run>/reports/TT-NN.json`. Run it yourself, in the background with its stdout to `<run>/reports/TT-NN.json`, only for a `remote TT-NN args=<arguments>` line or a run this file tells you to start. Keep the name and worktree it gives (`TT-NN-<slug>`, `<run>/worktrees/TT-NN`): `finish_task.py` finds the run's cost by them.
+
+## `reissue <TT-NN>`
+
+A task `resume.py` kept after a budget stop (`Held: reissue`: work in its worktree, no output, no `Finished:` line). `next.py <run> --go` starts its implementer again in the same worktree with `task_prompt.py <run> <TT-NN>` (`--remote` when the run is remote) and prints the `agent` or `remote` line; it never calls `start_task.py`, so the worktree, its uncommitted work and its branch stay as they are. `task_prompt.py` clears the mark, so the next call shows `wait TT-NN implementer`. While the budget holds, no `reissue` line is printed.
 
 ## `finish <TT-NN>`
 

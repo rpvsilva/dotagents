@@ -2,6 +2,8 @@
 
 Write each planner's or explorer's prompt with `python3 -I ../_shared/protocol/prompt.py <role> key=value ... --out <run>/prompts/<id>.md` and start the agent with that file's text. On its return, pipe its final message to `report_check.py <run> <id>`: `OK <id> done` and the next `next.py` moves on; `OK <id> blocked` makes `next.py` print a `human` line: show the human `render.py`'s view of the output (`python3 -I ../_shared/protocol/render.py <role> <run>/reports/<id>.json`) and stop until they answer.
 
+Once `next.py` has printed the budget's warning line, it prints no `plan`, `explore` or `plan revise` line: start none. A planner or explorer already running shows as `wait <id> planner|explorer`; leave it to finish. The run then ends with `report run budget`, and the plan stays as it is for a resume.
+
 ## `plan A`
 
 An `epic-planner` (description `plan: A`), role `planner`: `pass=A`, `input=` the epic (its link or ID; plain text goes in a file, given by path), `run=<run>`, `notes=` the notes file's path, `explore=always` when `--explore` was given, `output=<run>/reports/plan-A.json`. It writes `spec.md` and `areas.md`.

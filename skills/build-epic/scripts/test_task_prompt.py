@@ -126,6 +126,38 @@ class TaskPromptTest(unittest.TestCase):
             self.assertTrue(p.stdout.startswith(prefix), p.stdout)
         self.assertEqual(list((self.kit.run_dir / "prompts").glob("01-02-*.md")), [])
 
+    def budget(self, phase, **extra):
+        (self.run_dir / "budget.json").write_text(
+            json.dumps({"schema": "skill-budget/v1", "budget_usd": 25, "enforced": True, "phase": phase, **extra}),
+            encoding="utf-8")
+
+    def test_once_the_budget_holds_no_prompt_is_written_for_any_start_and_the_task_is_held(self):
+        (self.run_dir / "reports" / "01-02.json").write_text("{}", encoding="utf-8")
+        (self.run_dir / "fail.log").write_text("red\n", encoding="utf-8")
+        starts = ([], ["--remote"], ["--resolve", "a.txt,b.txt"], ["--failure", str(self.run_dir / "fail.log")],
+                  ["--reissue"], ["--cap", "memory killed pytest (--mb 100 --secs 5)"])
+        for phase in ("winding", "spent", "stopped"):
+            self.budget(phase)
+            for args in starts:
+                p = self.kit.step(PROMPT, self.run_dir, "01-02", *args)
+                self.assertEqual(p.returncode, 1, (phase, args, p.stdout))
+                self.assertTrue(p.stdout.startswith("FAIL 01-02 budget"), p.stdout)
+                self.assertEqual(list((self.run_dir / "prompts").glob("01-02-*")), [], (phase, args))
+                self.assertIn("Held: budget", self.task.read_text(encoding="utf-8"))
+
+    def test_an_open_budget_or_none_writes_the_prompt_and_clears_the_hold(self):
+        self.ok("01-02")
+        self.assertNotIn("Held:", self.task.read_text(encoding="utf-8"))  # no budget: nothing is added
+        self.budget("winding")
+        self.kit.step(PROMPT, self.run_dir, "01-02")
+        self.budget("open")
+        self.ok("01-02")
+        self.assertIn("Held: none", self.task.read_text(encoding="utf-8"))
+        self.budget("done")
+        self.ok("01-02")
+        self.budget("winding", enforced=False)  # a budget that can't be enforced holds nothing
+        self.ok("01-02")
+
 
 if __name__ == "__main__":
     unittest.main()

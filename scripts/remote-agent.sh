@@ -2,7 +2,7 @@
 # Runs one subagent task on a remote sandbox for compute only, and applies its changes to a local worktree. The
 # sandbox comes from a backend (scripts/remote-backends/<name>.sh; the cluster by default) and never touches a
 # repo: it gets this machine's setup and a snapshot of the worktree, and only a patch comes back.
-# Usage: remote-agent [--attach PATH]... [--name NAME] [--agent AGENT] [--home DIR] [--model NAME] [--] <brief | @brief-file | -> [worktree]   (default worktree:
+# Usage: remote-agent [--attach PATH]... [--name NAME] [--agent AGENT] [--home DIR] [--model NAME] [--for-run RUN_FOLDER] [--] <brief | @brief-file | -> [worktree]   (default worktree:
 # the current one; - reads the brief from stdin; -h or --help prints this usage on stdout and exits 0; any other
 # argument starting with -- before the brief is refused with the usage, exit 1, and so is a brief, however given,
 # whose text starts with -, which the harness's CLI would read as an option). The harness (remote.harness: claude,
@@ -15,6 +15,9 @@
 # (remote.images) or warm pool (remote.pools) over remote.image and remote.pool, unless REMOTE_IMAGE or REMOTE_POOL
 # is set for the one run. --home DIR ships the setup found under DIR (its .claude and
 # .agents pieces and .claude.json) in place of $HOME's; Settings, the token and the backend's client stay the real ones.
+# --for-run RUN_FOLDER names the run folder of the skill run that starts this one: its absolute real path is run.json's
+# for_run, so that run can list the remote runs it started; a folder that does not exist is refused, exit 1. When that run's budget.json (read alone) has
+# phase winding, spent or stopped, a start is refused before any run folder: exit 1, `remote-agent: held: budget <phase>, $<spent> of $<budget> (<run>)`.
 #        remote-agent setup   (asks for the backend, its Settings, the harness and its credential: remote-agent-setup.sh)
 #        remote-agent check   (checks the backend's needs, then a dry run with no model call: remote-agent-check.sh)
 #        remote-agent image [--yes]   (offers a newer default runner image, or moves remote.image off an older
@@ -55,7 +58,7 @@
 # folder, its cwd the worktree, after a warning saying so; a Codex, OpenCode or Pi run's is kept only. Beside the transcript, for any reader:
 # run.json (run, name, worktree, started, harness, pid, pid_start, state, exit_code, ended, claim_s, send_s (send_setup_s and
 # send_work_s, the setup's and the snapshot's part of it; setup_kb, the gzipped setup's size), first_event_s, caller;
-# state starting, running, then done on exit 0 or 3, else failed; rewritten atomically) and progress.log (every
+# state starting, running, then done on exit 0 or 3, else failed; with --for-run, also for_run; rewritten atomically) and progress.log (every
 # progress line, untagged), from the moment the folder is made; on every exit, result.json (scripts/remote-agent-result.sh:
 # exit_code, status, report_status, changed, report_path, duration_ms, num_turns, total_cost_usd, usage, harness,
 # model, harness_version, claude_version, complete, caps, capped_off, capped_kills, killed, lost; unknowns null), through a temporary file and `mv`, the credential's value
@@ -236,14 +239,16 @@ fi
 
 usage_text() {
   cat <<'EOF'
-usage: remote-agent [--attach PATH]... [--name NAME] [--agent AGENT] [--home DIR] [--model NAME] [--] <brief | @brief-file | -> [worktree]
+usage: remote-agent [--attach PATH]... [--name NAME] [--agent AGENT] [--home DIR] [--model NAME] [--for-run RUN_FOLDER]
+                    [--] <brief | @brief-file | -> [worktree]
        remote-agent setup | check | image [--yes] | ready [dir] | resume <run> [worktree] | result <name|run> [dir]
        remote-agent prune --older-than <Nd|Nh> [--dry-run] [dir]
 Runs one subagent task on the remote backend and applies its patch to the worktree, uncommitted. - reads the brief
 from stdin. --agent runs the model the agent's wrapper for the harness (remote.harness) sets, as a local run does.
 --model NAME runs that model instead, and wins over --agent's. --agent also runs the agent's own image or pool (remote.images,
 remote.pools) when one is set. --home DIR ships the setup under DIR in place of $HOME's. Exit 0 applied, 3 no
-changes, 4 the patch does not apply, 5 the account hit its usage limit.
+changes, 4 the patch does not apply, 5 the account hit its usage limit. --for-run records the folder of the skill run
+that starts this one as run.json's for_run.
 EOF
 }
 usage() { usage_text >&2; exit 1; }
@@ -289,6 +294,7 @@ agent=""
 model=""
 model_flag=""
 setup_home="$HOME"
+for_run=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --attach)
@@ -309,6 +315,11 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || usage
       [ -d "$2" ] || { echo "remote-agent: --home needs an existing folder: $2" >&2; exit 1; }
       setup_home="$(cd "$2" && pwd)"
+      ;;
+    --for-run)
+      [ $# -ge 2 ] || usage
+      { [ -d "$2" ] && for_run="$(CDPATH='' cd -- "$2" 2>/dev/null && pwd -P)"; } \
+        || { echo "remote-agent: --for-run needs an existing folder: $2" >&2; exit 1; }
       ;;
     --model)
       [ $# -ge 2 ] || usage
@@ -333,6 +344,20 @@ esac
 # The sandbox runs `claude -p "$brief"`, which would read a leading "-" as its own option (`--help` prints Claude's
 # usage and the run fails): refuse it here, before anything reaches the sandbox, whatever the harness.
 case "$brief" in -*) echo "remote-agent: the brief starts with \"-\", which claude would read as an option: ${brief%%$'\n'*}" >&2; exit 1 ;; esac
+# --for-run: a run past its warning starts nothing. Reads the budget record alone (no budget.py, no spend.py); a record
+# that is missing, unreadable, not enforced or in another phase starts the run as usual. Before any run folder or sandbox.
+if [ -n "$for_run" ] && [ -f "$for_run/budget.json" ]; then
+  held="$(jq -r 'if type == "object" and .enforced != false and (.phase | IN("winding", "spent", "stopped"))
+      and (.spent_usd | type == "number") and (.budget_usd | type == "number")
+    then "\(.phase) \(.spent_usd) \(.budget_usd)" else empty end' "$for_run/budget.json" 2>/dev/null | tr -d '\r')" || held=""
+  if [ -n "$held" ]; then
+    read -r held_phase held_spent held_budget <<<"$held"
+    held_spent="$(awk -v v="$held_spent" 'BEGIN { printf "%.2f", v }')"
+    held_budget="$(awk -v v="$held_budget" 'BEGIN { printf "%.2f", v }')"
+    echo "remote-agent: held: budget $held_phase, \$$held_spent of \$$held_budget ($for_run)" >&2
+    exit 1
+  fi
+fi
 root="$(git -C "${2:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" || { echo "remote-agent: not in a git worktree: ${2:-$PWD}" >&2; exit 1; }
 run_image="${REMOTE_IMAGE:-}"
 run_pool="${REMOTE_POOL:-}"
@@ -402,9 +427,14 @@ run_json() {
 run_name="$name" # before --attach reuses $name
 started="$(date +%s)"
 worktree_json="$(printf '%s' "$root" | jq -Rs . | tr -d '\r')"
+# for_run is in run.json only with --for-run.
+for_run_json=null
+[ -z "$for_run" ] || for_run_json="$(printf '%s' "$for_run" | jq -Rs . | tr -d '\r')"
 # shellcheck disable=SC2016 # jq's variables
-{ jq -cn '{run: $run, name: (if $name == "" then null else $name end), worktree: $w, started: $started}' \
+{ jq -cn '{run: $run, name: (if $name == "" then null else $name end), worktree: $w, started: $started}
+      + (if $fr == null then {} else {for_run: $fr} end)' \
     --arg run "$run" --arg name "$run_name" --argjson w "$worktree_json" --argjson started "$started" \
+    --argjson fr "$for_run_json" \
     | tr -d '\r' >"$keep/run.json.tmp" && mv "$keep/run.json.tmp" "$keep/run.json"; } 2>/dev/null || true
 # In the C locale: lstart follows it on macOS, and a reader compares it with its own ps.
 pid_start="$(LC_ALL=C ps -o lstart= -p $$ 2>/dev/null | sed 's/^ *//; s/ *$//')" || pid_start=""
@@ -424,10 +454,11 @@ case "$caller_pid" in *[!0-9]* | ???????????*) caller_pid="" ;; esac # digits, a
 run_json '{run: $run, name: (if $name == "" then null else $name end), worktree: $w, started: $started, harness: $h, pid: $pid,
   pid_start: (if $ps == "" then null else $ps end), state: "starting", exit_code: null, ended: null, claim_s: null,
   send_s: null, first_event_s: null,
-  caller: {session: (if $cs == "" then null else $cs end), claude_pid: (if $cp == "" then null else ($cp | tonumber) end)}}' \
+  caller: {session: (if $cs == "" then null else $cs end), claude_pid: (if $cp == "" then null else ($cp | tonumber) end)}}
+  + (if $fr == null then {} else {for_run: $fr} end)' \
   --arg run "$run" --arg name "$run_name" \
   --argjson w "$worktree_json" --argjson started "$started" --argjson pid "$$" --arg h "$harness" \
-  --arg ps "$pid_start" --arg cs "$caller_session" --arg cp "$caller_pid"
+  --arg ps "$pid_start" --arg cs "$caller_session" --arg cp "$caller_pid" --argjson fr "$for_run_json"
 
 # Progress: each line on stdin goes to stderr behind the tag, to $keep/progress.log untagged with the credential's value
 # redacted, and, without --no-log, to $stage/log, which send_log copies to the sandbox's log. The sandbox logs its own

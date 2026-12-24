@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "extract.py"
@@ -86,8 +87,23 @@ def write_log(path, entries):
     path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
 
 
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_FILE", "OPENCODE_SESSION_ID", "CODEX_THREAD_ID")
+
+
+def outputs(found):
+    """(the orchestrator's output tokens, {description: output tokens}) of a --spend report."""
+    def out(tokens):
+        return sum(t["output"] for t in tokens.values())
+    return out(found["tokensByModel"]), {a["description"]: out(a["tokensByModel"]) for a in found["subagents"]}
+
+
 class PiExtract(unittest.TestCase):
     def setUp(self):
+        patch = mock.patch.dict(os.environ)
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in SESSION_ENV:
+            os.environ.pop(name, None)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
@@ -97,7 +113,7 @@ class PiExtract(unittest.TestCase):
         write_log(self.session.with_suffix("") / RUN_ID / "run-0" / "session.jsonl", CHILD)
 
     def run_extract(self, *args, env=None):
-        environment = {k: v for k, v in os.environ.items() if k != "PI_SESSION_FILE"}
+        environment = dict(os.environ)
         environment.update(HOME=str(self.home), **(env or {}))
         proc = subprocess.run([sys.executable, "-I", str(SCRIPT), "--cwd", str(self.home), *args],
                               capture_output=True, encoding="utf-8", env=environment)
@@ -158,6 +174,35 @@ class PiExtract(unittest.TestCase):
         proc = self.run_extract("--session", str(self.session), "--skill", "build-epic")
         self.assertEqual(proc.returncode, 2)
         self.assertIn("to-epic", proc.stderr)
+
+    def test_spend_reads_the_window_and_the_subagents_started_in_it(self):
+        found = self.extract("--spend", "--since", at(10), "--until", at(30), env={"PI_SESSION_FILE": str(self.session)})
+        self.assertEqual((found["sessionId"], found["tokens"]), (SESSION_ID, True))
+        self.assertEqual(outputs(found), (10, {"source-reader: notes": 7}))
+
+    def test_a_running_subagent_no_result_names_yet_is_counted(self):
+        write_log(self.session, MAIN[:10])  # up to the subagent call
+        with open(self.session.with_suffix("") / RUN_ID / "run-0" / "session.jsonl", "a") as log:
+            log.write('{"type": "message", "mess')
+        found = self.extract("--spend", "--session", str(self.session))
+        self.assertEqual(outputs(found), (15, {None: 7}))
+        self.assertEqual(outputs(self.extract("--spend", "--session", str(self.session), "--since", at(25)))[1], {})
+
+    def test_a_child_started_before_the_unanswered_call_is_not_counted_as_its_own(self):
+        write_log(self.session, MAIN[:10])
+        write_log(self.session.with_suffix("") / "earlier-run" / "run-0" / "session.jsonl",
+                  [{**CHILD[0], "timestamp": at(5)}, assistant(6, usage={"output": 1000})])
+        self.assertEqual(outputs(self.extract("--spend", "--session", str(self.session))), (15, {None: 7}))
+
+    def test_now_gives_a_typed_skills_start(self):
+        found = self.extract("--now", "--skill", "to-epic", "--session", str(self.session))
+        self.assertEqual(found, {"sessionId": SESSION_ID, "start": at(1), "skill": "to-epic", "skillStart": at(10)})
+
+    def test_now_gives_the_start_of_a_skill_whose_file_the_model_read(self):
+        session = self.folder / "2026-12-11T21-00-00-000Z_s2.jsonl"
+        write_log(session, MODEL_STARTED)
+        found = self.extract("--now", "--skill", "to-epic", "--session", str(session))
+        self.assertEqual((found["skill"], found["skillStart"]), ("to-epic", at(2)))
 
 
 if __name__ == "__main__":

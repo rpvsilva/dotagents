@@ -15,8 +15,9 @@ fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 # with $STUB_EXIT. `result <name>` prints a result.json naming the run.
 cat >"$SANDBOX/remote-agent" <<'EOF'
 #!/usr/bin/env bash
-if [ "$1" = result ]; then printf '{"name": "%s", "exit_code": %s}\n' "$2" "${STUB_EXIT:-0}"; exit 0; fi
+if [ "$1" = result ]; then [ -z "${STUB_NO_RESULT:-}" ] || exit 1; printf '{"name": "%s", "exit_code": %s}\n' "$2" "${STUB_EXIT:-0}"; exit 0; fi
 printf '%s\0' "$@" >"$STUB_DIR/args"
+if [ -n "${STUB_HELD:-}" ]; then echo "remote-agent: held: budget winding, \$22.60 of \$25.00 (/tmp/run)" >&2; exit 1; fi
 cat >"$STUB_DIR/brief"
 pwd >"$STUB_DIR/cwd"
 echo "[run] progress" >&2
@@ -64,6 +65,11 @@ runit 'remote-agent-args: {"name": "solo"}
 Brief.' 0
 [ "$(args)" = $'--name\nsolo\n-' ] || fail "name alone: $(args)"
 
+# for_run is passed on as --for-run.
+runit 'remote-agent-args: {"name": "solo", "for_run": "/tmp/skill run"}
+Brief.' 0
+[ "$(args)" = $'--name\nsolo\n--for-run\n/tmp/skill run\n-' ] || fail "for_run: $(args)"
+
 # Exit codes: 3 (no changes) counts as done; 4 and 5 pass through; the result.json is printed either way.
 for pair in 3:0 4:4 5:5; do
   runit 'remote-agent-args: {"name": "r"}
@@ -72,10 +78,21 @@ Brief.' "${pair%:*}"
   jq -e --argjson e "${pair%:*}" '.exit_code == $e' "$SANDBOX/out" >/dev/null || fail "exit ${pair%:*}: no result.json on stdout"
 done
 
+# A start remote-agent holds for the run's budget made no run folder: an older run of the same name has its result.json,
+# and the runner must not print it. The exit code and the held line pass through.
+runit_held() { STUB_HELD=1 runit "$@"; }
+runit_held 'remote-agent-args: {"name": "r", "for_run": "/tmp/run"}
+Brief.' 0
+[ "$code" -eq 1 ] || fail "held start: wanted exit 1, got $code"
+[ ! -s "$SANDBOX/out" ] || fail "held start: printed an older run's result: $(cat "$SANDBOX/out")"
+# shellcheck disable=SC2016 # a literal $ in the line
+grep -qx 'remote-agent: held: budget winding, \$22.60 of \$25.00 (/tmp/run)' "$SANDBOX/err" || fail "held start: line not on stderr: $(cat "$SANDBOX/err")"
+
 # A wrong task line exits 2 before remote-agent runs.
 for bad in 'Just a brief.' 'remote-agent-args: not json' 'remote-agent-args: {"agent": "x"}' \
   'remote-agent-args: {"name": "Bad Name"}' 'remote-agent-args: {"name": "ok", "attach": "one"}' \
-  'remote-agent-args: {"name": "ok", "agent": 3}'; do
+  'remote-agent-args: {"name": "ok", "agent": 3}' 'remote-agent-args: {"name": "ok", "for_run": 3}' \
+  'remote-agent-args: {"name": "ok", "for_run": false}'; do
   rm -f "$SANDBOX/args"
   runit "$bad"$'\nBrief.' 0
   [ "$code" -eq 2 ] || fail "task line '$bad': wanted exit 2, got $code"

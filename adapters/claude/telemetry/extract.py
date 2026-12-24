@@ -458,6 +458,93 @@ def span(entries, skill, pool, done, rules, pricing):
     }
 
 
+def logged(entry):
+    """When the entry was logged, to the millisecond a saved run keeps; None without a time."""
+    if not entry.get("timestamp"):
+        return None
+    moment = parse_time(entry["timestamp"])
+    return moment.replace(microsecond=moment.microsecond // 1000 * 1000)
+
+
+def spend(entries, pool, since=None, until=None):
+    """The tokens of the entries logged from since to until (both included, None open-ended), and of every subagent
+    started by one of them, whole. A subagent no call is linked to yet counts when it started at or after a subagent
+    call that has no result: some tools name the subagent only in that result."""
+    def within(moment):
+        return moment is not None and (since is None or moment >= since) and (until is None or moment <= until)
+
+    window = [e for e in entries if within(logged(e))]
+    totals, tool_ids = measure(window)
+    agents = linked_subagents(pool, tool_ids)
+    answered = results([entries] + [log for _, log, _ in pool])
+    pending = [logged(e) for log in [window] + [log for _, _, log, _ in agents] for e in log for b in blocks(e)
+               if b.get("type") == "tool_use" and tool_name(b.get("name")) in ("Agent", "Task")
+               and b.get("id") not in answered and logged(e)]
+    for meta, log, agent_id in pool if pending else []:
+        first = next((logged(e) for e in log if logged(e)), None)
+        if meta.get("toolUseId") is None and first and first >= min(pending) and (until is None or first <= until):
+            numbers, own_ids = measure(log)
+            agents += [(meta, numbers, log, agent_id)] + linked_subagents(pool, own_ids)
+    return {
+        "tokensByModel": totals["tokensByModel"],
+        "subagents": [{"description": meta.get("description"), "role": role(meta.get("description")),
+                       "tokensByModel": numbers["tokensByModel"]} for meta, numbers, _, _ in agents],
+    }
+
+
+def skill_stretches(stretches, skill):
+    """The stretches of that skill, in order."""
+    return [s for s in stretches if s[0] not in (None, "telemetry") and same_skill(s[0], skill)]
+
+
+def now(entries, skill=None):
+    """Where the session is at its last entry: its start, the skill it is in, and when skill's last stretch began."""
+    stretches = segment(entries, {loaded_skill(e) for e in entries} - {None})
+
+    def began(part):
+        return next((stamp(logged(e)) for e in part if logged(e)), None)
+
+    matching = skill_stretches(stretches, skill) if skill else []
+    return {
+        "start": began(entries),
+        "skill": stretches[-1][0],
+        "skillStart": began(entries[matching[-1][1]:matching[-1][2]]) if matching else None,
+    }
+
+
+def moment(text):
+    """A --since or --until time: ISO 8601 with its zone, as a saved run writes it."""
+    try:
+        found = parse_time(text)
+    except ValueError:
+        found = None
+    if found is None or found.tzinfo is None:
+        raise argparse.ArgumentTypeError(f"not an ISO 8601 time with a zone: {text}")
+    return found.replace(microsecond=found.microsecond // 1000 * 1000)
+
+
+def add_live_options(parser):
+    """The two modes that read a session still going; both only read."""
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--spend", action="store_true",
+                      help="print the tokens used, the orchestrator's and each subagent's, instead of a run")
+    mode.add_argument("--now", action="store_true",
+                      help="print the session's start and current skill, and when --skill last started")
+    parser.add_argument("--since", type=moment, help="with --spend: count from this time")
+    parser.add_argument("--until", type=moment, help="with --spend: count up to this time")
+
+
+def live_report(args, entries, pool, session_id, tokens=True):
+    """What --spend or --now prints for these entries; None when neither is set. tokens is False for a tool whose logs
+    hold no token counts, so that its spend is never read as zero."""
+    if args.now:
+        return {"sessionId": session_id, **now(entries, args.skill)}
+    if not args.spend:
+        return None
+    found = spend(entries, pool, args.since, args.until) if tokens else {"tokensByModel": {}, "subagents": []}
+    return {"sessionId": session_id, "tokens": tokens, **found}
+
+
 def find_session(ref, cwd):
     """A session path from a path or ID; with no ref, the session Claude Code is running, else the newest."""
     if ref and Path(ref).is_file():
@@ -490,6 +577,39 @@ def repo_of(cwd):
     return str(Path(top)) if top else None
 
 
+BUDGET_KEYS = ("skill", "budget_usd", "warn_at", "enforced", "phase", "spent_usd", "estimated")
+
+
+def budgets_of(cwd, session_id):
+    """The budgeted runs of this session, read through its pointer `<common git dir>/skill-runs/<id>.json`: one
+    entry per run, copied from `<run>/budget.json` with no path or repo text. [] on any missing or damaged
+    piece: the save never fails for a budget."""
+    try:
+        proc = subprocess.run(["git", "-C", str(cwd), "rev-parse", "--git-common-dir"],
+                              capture_output=True, encoding="utf-8")
+        out = proc.stdout.strip()
+        if proc.returncode or not out or not session_id:
+            return []
+        common = Path(cwd) / out
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", str(session_id)) + ".json"
+        runs = json.loads((common / "skill-runs" / name).read_text(encoding="utf-8")).get("runs")
+        found = []
+        for folder in runs if isinstance(runs, list) else []:
+            try:
+                record = json.loads((Path(folder) / "budget.json").read_text(encoding="utf-8"))
+                entry = {k: record[k] for k in BUDGET_KEYS}
+                entry["warnings"] = [{k: w[k] for k in ("at", "spent_usd", "budget_usd")}
+                                     for w in record["warnings"]]
+                entry["stops"] = [{k: w[k] for k in ("at", "reason", "spent_usd", "budget_usd")}
+                                  for w in record["stops"]]
+                found.append(entry)
+            except (OSError, ValueError, KeyError, TypeError, IndexError):
+                continue
+        return found
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+
+
 def claude_versions(entries):
     """Each Claude Code version the entries were written by (their `version`), once, in the order first seen."""
     return list(dict.fromkeys(e["version"] for e in entries if isinstance(e.get("version"), str)))
@@ -502,10 +622,13 @@ def main():
     parser.add_argument("--cwd", default=Path.cwd(), help="project directory (default: here)")
     parser.add_argument("--whole", action="store_true",
                         help="measure the whole session; earlier telemetry reports become ordinary spans")
+    add_live_options(parser)
     args = parser.parse_args()
     args.session = find_session(args.session, Path(args.cwd).resolve())
     entries = load(args.session)
-    run = measure_run(entries, load_subagents(args.session), args, "claude-code", Path(args.session).stem, claude_versions)
+    pool, session_id = load_subagents(args.session), Path(args.session).stem
+    run = (live_report(args, entries, pool, session_id)
+           or measure_run(entries, pool, args, "claude-code", session_id, claude_versions))
     json.dump(run, sys.stdout, indent=2)
 
 
@@ -528,7 +651,7 @@ def measure_run(entries, pool, args, tool, session_id, versions):
         reports = reports[:-1]
 
     if args.skill:
-        matching = [s for s in stretches if s[0] not in (None, "telemetry") and same_skill(s[0], args.skill)]
+        matching = skill_stretches(stretches, args.skill)
         if not matching:
             ran = sorted({s[0] for s in stretches} - {None, "telemetry"})
             print(f"Skill '{args.skill}' did not run in this session. Skills that ran: "
@@ -563,6 +686,7 @@ def measure_run(entries, pool, args, tool, session_id, versions):
     window = entries[chosen[0][1]:chosen[-1][2]]
     start = parse_time(spans[0]["start"] if args.skill else next(e["timestamp"] for e in window if e.get("timestamp")))
     end = max(parse_time(s["end"]) for s in spans)
+    budgets = budgets_of(Path(args.cwd).resolve(), session_id)
     return {
         "schemaVersion": 6,
         "tool": tool,
@@ -581,6 +705,7 @@ def measure_run(entries, pool, args, tool, session_id, versions):
         "claudeVersions": versions(window),
         "spans": spans,
         "steps": all_steps,
+        **({"budgets": budgets} if budgets else {}),
     }
 
 

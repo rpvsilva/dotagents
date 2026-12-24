@@ -1,10 +1,12 @@
 """Tests for the Codex extractor, on hand-written Codex rollouts in a throwaway sessions folder."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "extract.py"
@@ -107,8 +109,23 @@ LEGACY = [
 ]
 
 
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_FILE", "OPENCODE_SESSION_ID", "CODEX_THREAD_ID")
+
+
+def outputs(found):
+    """(the orchestrator's output tokens, {description: output tokens}) of a --spend report."""
+    def out(tokens):
+        return sum(t["output"] for t in tokens.values())
+    return out(found["tokensByModel"]), {a["description"]: out(a["tokensByModel"]) for a in found["subagents"]}
+
+
 class ExtractTest(unittest.TestCase):
     def setUp(self):
+        patch = mock.patch.dict(os.environ)
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in SESSION_ENV:
+            os.environ.pop(name, None)
         self.tmp = tempfile.TemporaryDirectory()
         self.sessions = Path(self.tmp.name) / "sessions" / "2026" / "12" / "14"
         self.sessions.mkdir(parents=True)
@@ -157,6 +174,26 @@ class ExtractTest(unittest.TestCase):
         self.assertIn(("Agent", "source-reader: read notes.md", 1.0), labels)
         self.assertIn(("Bash", "bash -lc 'cat notes.md'", 1.0), labels)
 
+    def test_a_budgeted_run_of_the_session_is_saved_through_its_pointer(self):
+        top = Path(self.tmp.name).resolve() / "repo"
+        subprocess.run(["git", "init", "-q", str(top)], check=True)
+        folder = Path(self.tmp.name) / "run"
+        folder.mkdir()
+        (folder / "budget.json").write_text(json.dumps({
+            "skill": "to-epic", "repo": "/secret", "budget_usd": 5, "warn_at": 0.8, "enforced": False,
+            "phase": "stopped", "spent_usd": 5.2, "estimated": True, "warnings": [],
+            "stops": [{"at": "2026-12-23T01:00:00.000Z", "reason": "budget", "spent_usd": 5.2, "budget_usd": 5}]}))
+        (top / ".git" / "skill-runs").mkdir()
+        (top / ".git" / "skill-runs" / f"{THREAD}.json").write_text(json.dumps({"runs": [str(folder)]}))
+        session = self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", LEGACY)
+        proc = subprocess.run([sys.executable, str(SCRIPT), "--session", str(session), "--whole", "--cwd", str(top)],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads(proc.stdout)["budgets"], [{
+            "skill": "to-epic", "budget_usd": 5, "warn_at": 0.8, "enforced": False, "phase": "stopped",
+            "spent_usd": 5.2, "estimated": True, "warnings": [],
+            "stops": [{"at": "2026-12-23T01:00:00.000Z", "reason": "budget", "spent_usd": 5.2, "budget_usd": 5}]}])
+
     def test_legacy_session_counts_each_new_token_count_once(self):
         run = self.extract(self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", LEGACY))
         (span,) = run["spans"]
@@ -190,6 +227,56 @@ class ExtractTest(unittest.TestCase):
         session.write_text(json.dumps(meta(THREAD)) + "\n{half a line\n")
         proc = self.run_extract(session)
         self.assertEqual(proc.returncode, 2, proc.stderr)
+
+    def live(self, *args, **env):
+        """extract.py on the sessions under the temporary CODEX_HOME."""
+        proc = subprocess.run([sys.executable, str(SCRIPT), "--cwd", "/w", *args], capture_output=True, text=True,
+                              env={**os.environ, "CODEX_HOME": self.tmp.name, **env})
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def two_sessions(self):
+        """PAGINATED with its subagent, and a newer session in the same folder."""
+        session = self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", PAGINATED)
+        self.write(f"rollout-2026-12-14T10-00-12-{CHILD}.jsonl", CHILD_LOG)
+        other = self.write("rollout-2026-12-14T11-00-00-other.jsonl", [meta("other"), typed(1, "hi")])
+        os.utime(session, (1, 1))
+        return session, other
+
+    def test_spend_reads_the_running_thread_else_the_newest_session(self):
+        self.two_sessions()
+        found = self.live("--spend", CODEX_THREAD_ID=THREAD)
+        self.assertEqual((found["sessionId"], found["tokens"]), (THREAD, True))
+        self.assertEqual(outputs(found), (380, {"Reader": 40}))
+        self.assertEqual(self.live("--spend")["sessionId"], "other")
+        self.assertEqual(self.live("--spend", CODEX_THREAD_ID="no-such-thread")["sessionId"], "other")
+
+    def test_spend_leaves_out_a_subagent_started_before_the_window(self):
+        session, _ = self.two_sessions()
+        self.assertEqual(outputs(self.live("--spend", "--session", str(session), "--since", at(20))), (30, {}))
+        self.assertEqual(outputs(self.live("--spend", "--session", str(session), "--until", at(10))),
+                         (300, {"Reader": 40}))
+
+    def test_a_running_subagent_no_output_names_yet_is_counted(self):
+        session = self.write(f"rollout-2026-12-14T10-00-00-{THREAD}.jsonl", PAGINATED[:15])  # up to spawn_agent
+        self.write(f"rollout-2026-12-14T10-00-12-{CHILD}.jsonl", [{**CHILD_LOG[0], "timestamp": at(12)}] + CHILD_LOG[1:])
+        self.assertEqual(PAGINATED[14]["payload"]["name"], "spawn_agent")
+        self.assertEqual(outputs(self.live("--spend", "--session", str(session)))[1], {"Reader": 40})
+
+    def test_now_gives_the_start_of_a_skill_whose_file_the_model_read(self):
+        session, _ = self.two_sessions()
+        found = self.live("--now", "--skill", "to-epic", "--session", str(session))
+        self.assertEqual(found, {"sessionId": THREAD, "start": at(1), "skill": "to-epic", "skillStart": at(7)})
+
+    def test_now_gives_a_typed_skills_start_without_changing_the_saved_run(self):
+        injected = item(3, type="message", role="user", content=[{"type": "input_text", "text":
+                        "<skill>\n<name>build-epic</name>\n<path>/s/build-epic/SKILL.md</path>\nx\n</skill>"}])
+        session = self.write(f"rollout-x-{THREAD}.jsonl", [
+            meta(THREAD), typed(1, "look"), record(2, tokens(100, 0, 1)), typed(3, "$build-epic"), injected,
+            record(4, tokens(100, 0, 2))])
+        found = self.live("--now", "--skill", "build-epic", "--session", str(session))
+        self.assertEqual((found["skill"], found["skillStart"]), ("build-epic", at(3)))
+        self.assertEqual([s["skill"] for s in self.extract(session)["spans"]], [None])
 
 
 if __name__ == "__main__":

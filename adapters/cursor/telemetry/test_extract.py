@@ -88,6 +88,23 @@ class CursorExtractTest(unittest.TestCase):
         self.assertEqual(run["claudeVersions"], ["2026.03.30"])
         self.assertEqual(self.run_extract(path)["wallClockSeconds"], 0)
 
+    def live(self, path, *args):
+        out = subprocess.run([sys.executable, "-I", str(SCRIPT), "--session", str(path), "--cwd", str(self.tmp), *args],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_spend_says_there_are_no_token_counts(self):
+        path = self.transcript([user("hi"), assistant()], subagents=[("a1", [user("explore"), assistant()])])
+        self.assertEqual(self.live(path, "--spend"),
+                         {"sessionId": SESSION, "tokens": False, "tokensByModel": {}, "subagents": []})
+
+    def test_now_names_the_skill_whose_file_was_read(self):
+        path = self.transcript([user("go"), assistant(("Read", {"path": "/u/.agents/skills/to-epic/SKILL.md"}))])
+        found = self.live(path, "--now", "--skill", "to-epic")
+        self.assertEqual((found["sessionId"], found["skill"], found["skillStart"]),
+                         (SESSION, "to-epic", "2026-12-14T10:00:00.000Z"))
+
     def test_reading_a_skill_file_starts_that_skill(self):
         path = self.transcript([
             user("use 2 agents here"),

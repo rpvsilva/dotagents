@@ -64,11 +64,49 @@ Each skill lists the Settings it reads in `skills/<skill>/settings.json`, called
 }
 ```
 
-- **Kinds:** `int` (with optional `min`/`max`), `bool`, `string`, `enum` (with `choices`) and `list`.
-- **Shared keys** that several skills read (`max_parallel`, `tracker`, `byline`) live once in [`skills/_shared/settings.json`](../skills/_shared/settings.json). A skill opts in with `{"shared": true}` and never redeclares the key.
+- **Kinds:** `int` (with optional `min`/`max`), `number` (a decimal such as `2.5`, with optional `min`/`max`, both inclusive, and `over`, an exclusive lower bound), `bool`, `string`, `enum` (with `choices`) and `list`.
+- **Shared keys** that several skills read (`max_parallel`, `tracker`, `byline`, `budget_usd`, `budget_warn`) live once in [`skills/_shared/settings.json`](../skills/_shared/settings.json). A skill opts in with `{"shared": true}` and never redeclares the key.
 - **The remote backend's Settings** are in [`remote/settings.json`](../remote/settings.json).
 
 If no skill declares a Setting, it doesn't exist.
+
+## 💵 A run's budget
+
+Two shared keys, read by `build-epic`, `security-audit`, `renovate-prs`, `tune-tests`, `review-pr`, `to-epic` and `fix-pr`:
+
+- `budget_usd`: what one run may spend, in USD (`25`, `2.5`). Unset by default: no budget.
+- `budget_warn`: the fraction of the budget at which the run warns. Default `0.9`; over 0 and at most 1.
+
+Both are the `number` kind. A skill that reads them links the shared [Budget](../skills/_shared/conventions.md#budget) section and optionally uses `telemetry`, which measures the spend (`spend <run>/budget.json`). `address-review` and `ship-pr` have no budget of their own: inside a budgeted run of another skill they are counted in it, on their own they are not budgeted.
+
+A budget is enforced on Claude Code, Codex, Pi and OpenCode. Cursor's logs hold no token counts, so a run there with a budget set says it can't be enforced and goes on. `configure` uses the same key names. `list` shows both keys for each of the seven skills, here for `review-pr` (key, value, Level, meaning; a tab between the columns):
+
+```
+review-pr.budget_usd		default	What one run of a skill may spend, in USD (`25`, `2.5`), unless --budget <usd> says otherwise; unset: no budget, nothing is checked. (a number over 0)
+review-pr.budget_warn	0.9	default	The fraction of the budget at which a run warns once and starts no new work (0.9 is 90%). (a number over 0 and at most 1)
+```
+
+The skill's `--budget <usd>` is a run's spend. The `--budget-usd` of the [evals](evals.md) runner caps an eval invocation, a different thing.
+
+For one skill:
+
+```sh
+~/.agents/bin/settings set review-pr budget_usd 2.5 --repo
+```
+
+For all seven, on this machine:
+
+```sh
+~/.agents/bin/settings set shared budget_usd 25 --machine
+```
+
+A skill's own entry beats the shared one, so `review-pr` above keeps 2.5. For one run, pass `--budget <usd>` to the skill, or export `DOTAGENTS_BUDGET_USD` (and `DOTAGENTS_BUDGET_WARN`). An exported variable applies to every skill that reads it, not one.
+
+A run warns once, at `budget_warn` of the budget: one line with the spend, the budget and the percentage. After it nothing new starts, and what is running finishes. At the budget it stops, without asking you, and its report names the stop reason `budget`, the final spend, what is done and what is left. No subagent is killed mid-turn, so the final spend can pass the budget slightly.
+
+To resume a `build-epic` run, run it again on the same epic with a higher budget (`/build-epic <same epic> --budget <more>`): finished work is not redone, and the run can warn once more at the new warning point. At the same or a lower budget it prints the stop and changes nothing.
+
+> ⚠️ Where a budget can't be enforced (Cursor, or `telemetry` not installed), the run says so at its start and goes on.
 
 ## 🚫 What's not a Setting
 

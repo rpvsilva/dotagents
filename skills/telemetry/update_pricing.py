@@ -29,12 +29,19 @@ def fetch(source):
         return None
 
 
-def per_million(entry):
-    """LiteLLM entry as pricing.json fields, or the name of the first field it lacks."""
+def per_million(model, entry):
+    """LiteLLM entry as pricing.json fields, or the name of the first field it lacks.
+
+    Only Claude models bill cache writes apart from input: an entry of another model with no cache-write price
+    (OpenAI's) gets the input price for both kinds, since those tokens are billed as input.
+    """
     prices = {}
     for field, source_field in FIELDS.items():
         if source_field not in entry:
-            return source_field
+            if field.startswith("cacheWrite") and "claude" not in model.lower() and "input_cost_per_token" in entry:
+                entry = {**entry, source_field: entry["input_cost_per_token"]}
+            else:
+                return source_field
         value = round(entry[source_field] * 1_000_000, 6)
         prices[field] = int(value) if value.is_integer() else value
     return prices
@@ -63,7 +70,7 @@ def main():
             print(f"{model}: not in LiteLLM; prices unchanged")
             unchecked.append(model)
             continue
-        new = per_million(catalog[model])
+        new = per_million(model, catalog[model])
         if isinstance(new, str):
             label = "1-hour cache write" if new == FIELDS["cacheWrite1h"] else new
             print(f"{model}: LiteLLM has no {label} price; prices unchanged")

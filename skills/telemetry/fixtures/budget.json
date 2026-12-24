@@ -1,0 +1,32 @@
+{
+  "schema": "skill-budget/v1",
+  "skill": "build-epic",
+  "repo": "/path/to/repo",
+  "cwd": "/path/to/repo",
+  "tool": "claude",
+  "budget_usd": 25,
+  "warn_at": 0.9,
+  "source": "flag",
+  "enforced": true,
+  "why": null,
+  "phase": "open",
+  "stretches": [
+    {"session": "0a1b2c3d-0000-4000-8000-000000000001", "from": "2026-12-23T01:00:00.000Z", "to": "2026-12-23T01:20:00.000Z"},
+    {"session": "0a1b2c3d-0000-4000-8000-000000000002", "from": "2026-12-23T01:25:00.000Z", "to": null}
+  ],
+  "remote": {
+    "agent-20261223-010203-1234": {"name": "01-02", "usd": 0.42, "basis": "result"},
+    "agent-20261223-010400-2345": {"name": "01-03", "usd": 0.18, "basis": "tokens"},
+    "agent-20261223-010500-3456": {"name": "01-04", "usd": null, "basis": "unknown"}
+  },
+  "spent_usd": 12.345678,
+  "estimated": true,
+  "unpriced": [
+    {"what": "gpt-x", "usd": 1.2},
+    {"what": "remote run 01-04", "usd": null}
+  ],
+  "measured": "2026-12-23T01:30:00.000Z",
+  "stale": null,
+  "warnings": [{"at": "2026-12-23T01:29:00.000Z", "spent_usd": 22.6, "budget_usd": 25}],
+  "stops": []
+}

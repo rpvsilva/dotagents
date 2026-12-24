@@ -440,7 +440,7 @@ test('a finished log ends with how it ended, and c copies it', async ($, on) => 
 
 // Remote runs: a fake repo on a fake file system, as remote-agent leaves it.
 function repoFs(on: any, files: Record<string, string>, dirs: Record<string, string[]>, ps: () => string) {
-  const calls = { ps: 0, lists: 0, stats: 0 }
+  const calls = { ps: 0, lists: 0, stats: 0, reads: [] as string[] }
   on('session.cwd', () => ({ value: '/repo' }))
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.stat', (_: unknown, e: any) => {
@@ -451,6 +451,7 @@ function repoFs(on: any, files: Record<string, string>, dirs: Record<string, str
     return { value: { kind: 'file', size: f.length, mtimeMs: NOW + f.length, isLink: false } }
   })
   on('fs.read', (_: unknown, e: any) => {
+    calls.reads.push(e.path)
     const f = files[e.path]
     if (f === undefined) throw new Error(`ENOENT: ${e.path}`)
     return { value: f }
@@ -640,6 +641,52 @@ test('a graph stored before remote runs (graph-2, no launches) is declined: the 
   await w.clock.advance(3000)
   await press($, 'tab-agents')
   expect(await drawn($)).toContain('☁ probe')
+})
+
+// The budget record: the session's pointer in the common git dir, and the run folder's budget.json.
+const POINTER = '/repo/.git/skill-runs/sess-1.json'
+const BUDGET_RUN = '/runs/build-epic-1'
+const record = (over: object = {}) => JSON.stringify({ schema: 'skill-budget/v1', budget_usd: 25, spent_usd: 12.345678, estimated: false, phase: 'open', ...over })
+const pointer = (...runs: string[]) => JSON.stringify({ runs })
+
+test('with a pointer and a record, the pane shows the run\'s own figures, estimate when flagged, and reads them again only when they change', async ($, on) => {
+  const w = engine(on)
+  const files: Record<string, string> = { [POINTER]: pointer('/runs/older', BUDGET_RUN), [`${BUDGET_RUN}/budget.json`]: record({ estimated: true }), '/runs/older/budget.json': record({ spent_usd: 1 }) }
+  const calls = repoFs(on, files, { '/repo/.git': ['skill-runs'] }, () => '')
+  await start($)
+  await w.clock.advance(2000)
+  expect(await drawn($)).toContain('run $12.35 of $25.00 (49%) estimate')
+  await w.clock.advance(6000)
+  expect(calls.reads.filter(p => p === POINTER || p.endsWith('/budget.json'))).toEqual([POINTER, `${BUDGET_RUN}/budget.json`])
+  files[`${BUDGET_RUN}/budget.json`] = record({ spent_usd: 20 })
+  await w.clock.advance(2000)
+  const out = await drawn($)
+  expect(out).toContain('run $20.00 of $25.00 (80%)')
+  expect(out).not.toContain('estimate')
+})
+
+test('a run that stopped or is done shows as such', async ($, on) => {
+  const w = engine(on)
+  repoFs(on, { [POINTER]: pointer(BUDGET_RUN), [`${BUDGET_RUN}/budget.json`]: record({ phase: 'stopped' }) }, { '/repo/.git': ['skill-runs'] }, () => '')
+  await start($)
+  await w.clock.advance(2000)
+  expect(await drawn($)).toContain('run $12.35 of $25.00 (49%) · stopped')
+})
+
+test('with no pointer, or a missing, half-written or unknown-schema file, no figure shows and nothing is raised', async ($, on) => {
+  const w = engine(on)
+  const files: Record<string, string> = {}
+  repoFs(on, files, { '/repo/.git': [] }, () => '')
+  await start($)
+  await w.clock.advance(2000)
+  expect(await drawn($)).not.toContain('run $')
+  for (const [p, r] of [[pointer(BUDGET_RUN), undefined], ['{"runs": ["/runs/x', undefined], [pointer(BUDGET_RUN), '{"schema": "skill-bud'], [pointer(BUDGET_RUN), record({ schema: 'skill-budget/v9' })]] as const) {
+    files[POINTER] = p
+    delete files[`${BUDGET_RUN}/budget.json`]
+    if (r !== undefined) files[`${BUDGET_RUN}/budget.json`] = r
+    await w.clock.advance(2000)
+    expect(await drawn($)).not.toContain('run $')
+  }
 })
 
 test("a background agent the engine still lists as running stays on the chart, even after its turn end; one the graph missed joins it", async ($, on) => {

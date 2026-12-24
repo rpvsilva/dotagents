@@ -98,22 +98,37 @@ done
 # Settings Declarations: valid JSON, each key with a known kind, a meaning, a default of its kind (null for unset),
 # choices for an enum, known Levels. A skill reads a shared key (skills/_shared/settings.json) by opting in with
 # {"shared": true}, never by redeclaring it, and only opts in to a key that exists.
-for f in skills/*/settings.json remote/settings.json; do
-  [ -f "$f" ] || continue
-  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { fail "$f: not a JSON object"; continue; }
-  while read -r bad; do fail "$f: $bad"; done < <(jq -r 'to_entries[] | select(.value != {"shared": true}) | .key as $k | .value as $d
+# Prints `<key>: <what is wrong>` for each key of Declaration $1 that is not well formed.
+decl_fails() {
+  jq -r 'to_entries[] | select(.value != {"shared": true}) | .key as $k | .value as $d
     | if ($d | type) != "object" then "\($k): not an object"
-      elif ([$d.kind] | inside(["int", "bool", "string", "enum", "list"]) | not) then "\($k): unknown kind \($d.kind)"
+      elif ([$d.kind] | inside(["int", "number", "bool", "string", "enum", "list"]) | not) then "\($k): unknown kind \($d.kind)"
       elif ($d.meaning | type) != "string" or $d.meaning == "" then "\($k): no meaning"
       elif $d.kind == "enum" and ((($d.choices | type) != "array") or ($d.choices | length) == 0) then "\($k): an enum without choices"
       elif ($d | has("default") | not) then "\($k): no default (null for unset)"
-      elif $d.default != null and (($d.kind == "int" and ($d.default | type) != "number")
+      elif $d.default != null and ((($d.kind == "int" or $d.kind == "number") and ($d.default | type) != "number")
         or ($d.kind == "bool" and ($d.default | type) != "boolean")
         or (($d.kind == "string" or $d.kind == "enum") and ($d.default | type) != "string")
         or ($d.kind == "enum" and ($d.choices | index([$d.default])) == null)
         or ($d.kind == "list" and ($d.default | type) != "array")) then "\($k): default \($d.default | tojson) is not of kind \($d.kind)"
       elif $d.levels != null and (($d.levels | type) != "array" or ($d.levels | length) == 0 or ($d.levels | inside(["machine", "repo"]) | not)) then "\($k): levels must be machine and/or repo"
-      else empty end' "$f")
+      else empty end' "$1"
+}
+# A number's default is a number or null, never a string.
+decl="$(mktemp -d)/settings.json"
+printf '{"a": {"kind": "number", "default": 2.5, "meaning": "m"}, "b": {"kind": "number", "default": null, "meaning": "m"}}\n' >"$decl"
+bad="$(decl_fails "$decl")"
+[ -z "$bad" ] || fail "Declaration check: rejects a number with a number or null default: $bad"
+printf '{"a": {"kind": "number", "default": "2.5", "meaning": "m"}}\n' >"$decl"
+case "$(decl_fails "$decl")" in
+  'a: default "2.5" is not of kind number') ;;
+  *) fail "Declaration check: accepts a number whose default is a string" ;;
+esac
+rm -rf "${decl%/*}"
+for f in skills/*/settings.json remote/settings.json; do
+  [ -f "$f" ] || continue
+  jq -e 'type == "object"' "$f" >/dev/null 2>&1 || { fail "$f: not a JSON object"; continue; }
+  while read -r bad; do fail "$f: $bad"; done < <(decl_fails "$f")
   case "$f" in
     skills/_shared/*) ;;
     *) while read -r bad; do fail "$f: $bad"; done < <(jq -rn --slurpfile a "$f" --slurpfile s skills/_shared/settings.json \
@@ -429,6 +444,46 @@ done < <(grep -rli 'remote-capable' skills --exclude-dir=remote-subagents || tru
 if grep -q '^## Remote subagents' skills/_shared/conventions.md; then
   fail "skills/_shared/conventions.md: restates Remote subagents; link ../remote-subagents/SKILL.md instead"
 fi
+
+# A skill that reads the budget honours it: it opts in to both shared keys, its SKILL.md links conventions.md#budget and
+# its needs.json declares telemetry. No skill but _shared restates the section's exit codes (the section says what to
+# do on each; a skill only says what its own run does). Prints `<file>: <problem>`; $1 is the skills folder.
+budget_fails() {
+  local d s opts n k
+  for d in "$1"/*/; do
+    s="${d%/}"; n="${s##*/}"
+    case "$n" in _*) continue ;; esac
+    opts=0
+    if [ -f "$s/settings.json" ]; then
+      for k in budget_usd budget_warn; do
+        if jq -e --arg k "$k" '.[$k] == {"shared": true}' "$s/settings.json" >/dev/null 2>&1; then opts=$((opts + 1)); fi
+      done
+    fi
+    if [ "$opts" -eq 1 ]; then echo "$s/settings.json: opts in to only one of budget_usd and budget_warn; take both"; fi
+    if [ "$opts" -gt 0 ]; then
+      grep -q 'conventions\.md#budget' "$s/SKILL.md" 2>/dev/null || echo "$s/SKILL.md: reads budget_usd but does not link ../_shared/conventions.md#budget"
+      jq -e '.needs.telemetry != null' "$s/needs.json" >/dev/null 2>&1 || echo "$s/needs.json: reads budget_usd but does not declare telemetry"
+    fi
+    grep -rnE '[Ee]xit [0-9]( or [0-9])? \((winding|spent|stopped|warned)|[Ee]xit 0: start it' "$s" --include='*.md' 2>/dev/null \
+      | sed 's/^\([^:]*:[0-9]*\):.*/\1: restates the Budget section'"'"'s exit codes; link conventions.md#budget instead/' || true
+  done
+}
+bad="$(budget_fails skills)"
+if [ -n "$bad" ]; then while read -r line; do fail "$line"; done <<<"$bad"; fi
+# Each break, on a copy of the real skills, must fail.
+bcopy="$(mktemp -d)"
+budget_break() { # $1 what, $2 the text the failure holds, then the edit, run in the copy
+  local what="$1" want="$2"
+  shift 2
+  rm -rf "$bcopy/skills"; cp -R skills "$bcopy/skills"
+  (cd "$bcopy" && "$@")
+  case "$(budget_fails "$bcopy/skills")" in *"$want"*) ;; *) fail "budget rule: does not fail on $what" ;; esac
+}
+budget_break "a skill that does not link the section" "does not link" sed -i.bak 's/conventions\.md#budget/conventions.md#x/g' skills/fix-pr/SKILL.md
+budget_break "a skill without the telemetry need" "does not declare telemetry" sh -c 'echo "{\"group\": \"pr-loop\", \"needs\": {}}" >skills/fix-pr/needs.json'
+budget_break "a skill that opts in to one key" "only one of" sh -c 'echo "{\"budget_usd\": {\"shared\": true}}" >skills/fix-pr/settings.json'
+budget_break "a skill restating the exit codes" "restates" sh -c 'echo "Exit 3 (winding down): stop." >>skills/fix-pr/SKILL.md'
+rm -rf "$bcopy"
 
 # Public groups name no one: the files a part outside group personal ships (and core's, through _shared) never name
 # Rui, his accounts, the company org or his cluster. The image default is the one documented Setting value, so rpvsilva

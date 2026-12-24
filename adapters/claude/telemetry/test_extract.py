@@ -17,6 +17,18 @@ import extract as extractor
 HERE = Path(__file__).parent
 FIXTURES = HERE / "fixtures"
 
+SESSION_ENV = ("CLAUDE_CODE_SESSION_ID", "CLAUDECODE", "PI_SESSION_FILE", "OPENCODE_SESSION_ID", "CODEX_THREAD_ID")
+
+
+def setUpModule():
+    """A test run by an agent inherits the agent's own session otherwise."""
+    patch = mock.patch.dict(os.environ)
+    patch.start()
+    unittest.addModuleCleanup(patch.stop)
+    for name in SESSION_ENV:
+        os.environ.pop(name, None)
+
+
 OPUS_TURN = {"input": 10, "output": 100, "cacheRead": 1000, "cacheWrite5m": 0, "cacheWrite1h": 200}
 HAIKU_TURN = {"input": 5, "output": 50, "cacheRead": 500, "cacheWrite5m": 100, "cacheWrite1h": 0}
 
@@ -637,6 +649,82 @@ class Whole(unittest.TestCase):
         self.assertEqual(json.loads(proc.stdout)["sessionId"], "spans")
 
 
+def budgeted_repo(folder, session, record="default", pointer=True):
+    """A git repo under folder with a run folder holding a budget record, and session's pointer to it."""
+    top = Path(folder).resolve() / "repo"
+    subprocess.run(["git", "init", "-q", str(top)], check=True)
+    run_dir = Path(folder).resolve() / "run"
+    run_dir.mkdir()
+    if record == "default":
+        record = json.dumps({
+            "schema": "skill-budget/v1", "skill": "build-epic", "repo": "/secret/repo", "cwd": "/secret/cwd",
+            "tool": "claude", "budget_usd": 25, "warn_at": 0.9, "source": "flag", "enforced": True, "why": None,
+            "phase": "winding", "stretches": [], "remote": {}, "spent_usd": 22.6, "estimated": False,
+            "unpriced": [], "stale": None,
+            "warnings": [{"at": "2026-12-23T01:00:00.000Z", "spent_usd": 22.6, "budget_usd": 25}],
+            "stops": []})
+    if record is not None:
+        (run_dir / "budget.json").write_text(record, encoding="utf-8")
+    if pointer:
+        (top / ".git" / "skill-runs").mkdir()
+        (top / ".git" / "skill-runs" / f"{session}.json").write_text(json.dumps({"runs": [str(run_dir)]}))
+    return top, run_dir
+
+
+class SavedBudget(unittest.TestCase):
+    def saved(self, top):
+        return run("--session", str(FIXTURES / "spans.jsonl"), "--cwd", str(top))
+
+    def test_a_budgeted_run_is_saved_with_its_figures_and_no_path_or_repo_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans")
+            run_ = self.saved(top)
+        self.assertEqual(run_["budgets"], [{
+            "skill": "build-epic", "budget_usd": 25, "warn_at": 0.9, "enforced": True, "phase": "winding",
+            "spent_usd": 22.6, "estimated": False,
+            "warnings": [{"at": "2026-12-23T01:00:00.000Z", "spent_usd": 22.6, "budget_usd": 25}], "stops": []}])
+        self.assertNotIn("/secret", json.dumps(run_["budgets"]))
+        self.assertEqual(run_["schemaVersion"], 6)
+
+    def test_a_session_with_no_budgeted_run_has_no_budgets_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "other-session")
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_missing_pointer_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans", pointer=False)
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_deleted_run_folder_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, run_dir = budgeted_repo(folder, "spans")
+            (run_dir / "budget.json").unlink()
+            run_dir.rmdir()
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_damaged_record_leaves_the_field_out(self):
+        for text in ("{not json", "[]", '{"skill": "x"}', ""):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as folder:
+                top, _ = budgeted_repo(folder, "spans", record=text)
+                self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_damaged_pointer_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans")
+            (top / ".git" / "skill-runs" / "spans.json").write_text('{"runs": 3}')
+            self.assertNotIn("budgets", self.saved(top))
+
+    def test_a_folder_that_is_no_longer_a_git_repo_leaves_the_field_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            top, _ = budgeted_repo(folder, "spans")
+            shutil.rmtree(top / ".git")
+            env = {"GIT_CEILING_DIRECTORIES": str(Path(folder).resolve())}
+            proc = extract("--session", str(FIXTURES / "spans.jsonl"), "--cwd", str(top), env=env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("budgets", json.loads(proc.stdout))
+
+
 class RepoAndDate(unittest.TestCase):
     def test_repo_is_the_git_top_level_of_cwd(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -833,6 +921,147 @@ class ActiveTime(unittest.TestCase):
                    entry(7, type="user", message={"content": "<task-notification>done</task-notification>"}),
                    entry(9, type="user", message={"content": "Keep going"})]
         self.assertEqual(extractor.answers(entries), self.at(5, 9))
+
+
+def at(second):
+    return f"2026-12-20T09:{second // 60:02d}:{second % 60:02d}.000Z"
+
+
+def said(second, content):
+    return {"type": "user", "timestamp": at(second), "message": {"content": content}}
+
+
+def reply(second, *calls, out=1):
+    """One API call by the model using `out` output tokens; calls are (id, tool, input)."""
+    return {"type": "assistant", "timestamp": at(second), "requestId": f"r{second}-{out}", "message": {
+        "model": "claude-opus-5-5", "usage": {"output_tokens": out},
+        "content": [{"type": "tool_use", "id": i, "name": n, "input": given} for i, n, given in calls]}}
+
+
+def answered(second, call_id):
+    return said(second, [{"type": "tool_result", "tool_use_id": call_id}])
+
+
+def loaded(second, name):
+    return said(second, [{"type": "text", "text": f"Base directory for this skill: /s/{name}"}])
+
+
+def outputs(found):
+    """(the orchestrator's output tokens, {description: output tokens}) of a --spend report."""
+    def out(tokens):
+        return sum(t["output"] for t in tokens.values())
+    return out(found["tokensByModel"]), {a["description"]: out(a["tokensByModel"]) for a in found["subagents"]}
+
+
+class Live(unittest.TestCase):
+    """--spend and --now, read while the session is going."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.session = self.folder / "live.jsonl"
+
+    def write(self, entries, agents=(), tail=""):
+        """The session's log, then agents as (name, the call that started it, its entries or None for no log yet)."""
+        self.session.write_text("".join(json.dumps(e) + "\n" for e in entries) + tail)
+        subagents = self.folder / "live" / "subagents"
+        subagents.mkdir(parents=True, exist_ok=True)
+        for name, call_id, log in agents:
+            (subagents / f"agent-{name}.meta.json").write_text(
+                json.dumps({"toolUseId": call_id, "description": name, "agentType": "general-purpose"}))
+            if log is not None:
+                (subagents / f"agent-{name}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in log) + tail)
+
+    def read(self, *args, session=None):
+        proc = extract("--session", str(session or self.session), *args)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def test_spend_over_a_finished_spans_window_gives_that_spans_tokens(self):
+        checked = 0
+        for name in ("spans", "run-twice", "model-invoked", "roles", "steps"):
+            session = FIXTURES / f"{name}.jsonl"
+            spans = self.read("--whole", session=session)["spans"]
+            for span, after in zip(spans, spans[1:] + [None]):
+                # A span whose subagent outlives it ends inside the next one: that window holds both.
+                if after and span["end"] > after["start"]:
+                    continue
+                with self.subTest(fixture=name, span=span["name"]):
+                    found = self.read("--spend", "--since", span["start"], "--until", span["end"], session=session)
+                    total = {}
+                    for tokens in [found["tokensByModel"]] + [a["tokensByModel"] for a in found["subagents"]]:
+                        extractor.add(total, tokens)
+                    self.assertEqual(total, span["tokensByModel"])
+                    self.assertEqual(found["subagents"], [{k: a[k] for k in ("description", "role", "tokensByModel")}
+                                                          for a in span["subagents"]])
+                    self.assertEqual((found["sessionId"], found["tokens"]), (name, True))
+                    checked += 1
+        self.assertGreater(checked, 5)
+
+    def test_spend_names_the_current_session_by_default(self):
+        project = self.folder / ".claude" / "projects" / "p"
+        project.mkdir(parents=True)
+        (project / "live.jsonl").write_text(json.dumps(reply(1, out=7)) + "\n")
+        proc = extract("--spend", "--cwd", str(FIXTURES),
+                       env={"CLAUDE_CODE_SESSION_ID": "live", "HOME": str(self.folder)})
+        self.assertEqual(outputs(json.loads(proc.stdout)), (7, {}))
+
+    def test_a_running_subagent_counts_what_its_log_holds_so_far(self):
+        self.write([reply(1, ("a", "Agent", {}), out=2), reply(2, ("b", "Agent", {}), out=3)],
+                   [("review: one", "a", [reply(3, out=40)]), ("fix: two", "b", None)],
+                   tail='{"type": "assistant", "mess')
+        found = self.read("--spend")
+        self.assertEqual(outputs(found), (5, {"review: one": 40, "fix: two": 0}))
+        self.assertEqual({a["description"]: a["role"] for a in found["subagents"]},
+                         {"review: one": "review", "fix: two": "fix"})
+
+    def test_a_subagent_counts_whole_when_started_in_the_window_and_not_at_all_when_started_before(self):
+        self.write([reply(1, ("a", "Agent", {}), out=1), answered(2, "a"),
+                    reply(10, ("b", "Agent", {}), out=2), reply(20, out=4)],
+                   [("early", "a", [reply(12, out=100)]),
+                    ("inside", "b", [reply(11, out=200), reply(50, ("c", "Agent", {}), out=300)]),
+                    ("nested", "c", [reply(60, out=400)])])
+        self.assertEqual(outputs(self.read("--spend", "--since", at(10), "--until", at(15))),
+                         (2, {"inside": 500, "nested": 400}))
+
+    def test_now_names_the_outer_skill_while_a_skill_it_loaded_runs(self):
+        self.write([said(0, "hi"), reply(1), said(5, "<command-name>/build-epic</command-name>"),
+                    loaded(5, "build-epic"), reply(6, ("s", "Skill", {"skill": "review-pr"})), loaded(7, "review-pr"),
+                    reply(8)])
+        self.assertEqual(self.read("--now", "--skill", "build-epic"),
+                         {"sessionId": "live", "start": at(0), "skill": "build-epic", "skillStart": at(5)})
+        never = self.read("--now", "--skill", "review-pr")
+        self.assertEqual((never["skill"], never["skillStart"]), ("build-epic", None))
+        self.assertIsNone(self.read("--now")["skillStart"])
+
+    def test_now_gives_the_start_of_the_skills_last_stretch(self):
+        found = self.read("--now", "--skill", "renovate-prs", session=FIXTURES / "spans.jsonl")
+        self.assertEqual(found["skillStart"], "2026-10-23T09:05:00.000Z")
+
+    def test_now_finds_the_start_of_a_skill_the_model_started(self):
+        session = FIXTURES / "model-invoked.jsonl"
+        found = self.read("--now", "--skill", "renovate-prs", session=session)
+        self.assertEqual((found["skill"], found["skillStart"]), ("renovate-prs", "2026-10-23T11:00:03.000Z"))
+
+    def test_an_earlier_telemetry_report_cuts_neither_mode(self):
+        session = FIXTURES / "run-twice.jsonl"
+        whole = self.read("--whole", session=session)["spans"]
+        total = {}
+        for span in whole:
+            extractor.add(total, span["tokensByModel"])
+        found = self.read("--spend", session=session)
+        spent = {}
+        for tokens in [found["tokensByModel"]] + [a["tokensByModel"] for a in found["subagents"]]:
+            extractor.add(spent, tokens)
+        self.assertEqual(spent, total)
+        self.assertEqual(self.read("--now", session=session)["start"], whole[0]["start"])
+
+    def test_a_time_without_a_zone_is_refused(self):
+        for bad in ("2026-12-20T09:00:00", "yesterday"):
+            proc = extract("--spend", "--since", bad, "--session", str(FIXTURES / "spans.jsonl"))
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("not an ISO 8601 time with a zone", proc.stderr)
 
 
 if __name__ == "__main__":

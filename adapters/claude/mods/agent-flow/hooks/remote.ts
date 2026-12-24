@@ -259,11 +259,15 @@ export type Scan = {
 export type Price = readonly [input: number, output: number, cacheRead: number, cacheWrite5m: number, cacheWrite1h: number]
 
 /**
- * List prices by model id, copied from the telemetry skill's pricing.json (as of 2026-10-23). They price a live run
+ * List prices by model id, copied from the telemetry skill's pricing.json (as of 2026-12-23). They price a live run
  * only: once its result.json lands, the run shows the cost it names instead. A model missing here shows no cost
  * until then.
  */
 export const PRICES: Readonly<Record<string, Price>> = {
+  'claude-opus-5-6': [4, 20, 0.2, 5, 8],
+  'claude-sonnet-5-6': [2, 10, 0.1, 2.5, 4],
+  'claude-fable-5-2': [8, 40, 0.2, 10, 16],
+  'claude-mythos-5-2': [8, 40, 0.2, 10, 16],
   'claude-fable-5-1': [10, 50, 0.25, 12.5, 20],
   'claude-mythos-5-1': [10, 50, 0.25, 12.5, 20],
   'claude-fable-5': [10, 50, 1, 12.5, 20],
@@ -281,20 +285,17 @@ export const PRICES: Readonly<Record<string, Price>> = {
 }
 
 /**
- * A model id's prices: the id without a provider prefix (`us.anthropic.`), a `[1m]` tag, a date or a `-v1:0`
- * version, then shortened a `-<n>` at a time until PRICES has it (`claude-opus-5-1` → `claude-opus-5`); null when
- * none matches.
+ * A model id's prices, by the telemetry skill's rule (`model_name` in price.py): the exact name, else without a
+ * provider prefix (`us.anthropic.`), a `[1m]` tag, a `-v1:0` version or a date. A version is never shortened:
+ * `claude-opus-5-1` has no price. Null when none matches.
  */
 export function priceOf(model: string | null): Price | null {
   if (!model) return null
-  let id = model.toLowerCase().replace(/\[[^\]]*\]/g, '').replace(/^.*?(?=claude-)/, '').replace(/[@-]\d{8}.*$/, '').replace(/-v\d+(:\d+)?$/, '')
-  for (;;) {
-    const p = PRICES[id]
-    if (p) return p
-    const cut = id.replace(/-\d+$/, '')
-    if (cut === id) return null
-    id = cut
-  }
+  const exact = PRICES[model]
+  if (exact) return exact
+  let id = model.split('/').pop()!
+  id = id.replace(/^(?:[a-z-]+\.)?(?:anthropic|openai)\./, '').replace(/\[1m\]/g, '').replace(/-v\d+:\d+$/, '').replace(/[-@](?:\d{8}|\d{4}-\d{2}-\d{2})$/, '')
+  return PRICES[id] ?? null
 }
 
 /**
