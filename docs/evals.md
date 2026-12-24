@@ -52,6 +52,8 @@ evals/configure/repo-max-parallel/
 
 Any other key is an error.
 
+`build-epic/budget-stop` sets `budget_usd` to 1.5 in `settings`, a first guess not yet measured: it is a quarter of the $6 `cost_usd` cap of `build-epic/ticket-commits`, picked so the run stops before its six tasks are done, and its own `cost_usd` cap (8) is over 5 times that. Tune it with one paid run: `python3 -I evals/run.py --tool claude --ref <ref> --runs 1 build-epic/budget-stop`, then set `budget_usd` from the cost it reports.
+
 A full model ID holds a digit and does not end in `latest`; a `claude-*` ID must also be a key of `models` in [`skills/telemetry/pricing.json`](../skills/telemetry/pricing.json), so its cost can be computed. `sonnet`, `opus`, `default` and `claude-sonnet-latest` are aliases and fail: an alias moves to a new model without the case changing, and results stop being comparable.
 
 ## Paths in prompts and checks
