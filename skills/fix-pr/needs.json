@@ -1,1 +1,1 @@
-{"group": "pr-loop", "needs": {}, "agents": ["pr-fixer"]}
+{"group": "pr-loop", "needs": {"telemetry": "optional"}, "agents": ["pr-fixer"]}
