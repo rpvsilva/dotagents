@@ -34,9 +34,9 @@ Inputs: optional `--diff <ref>` to tune only the suites covering the files chang
 
    Done when the script prints `OK` (or every part it could not check holds by hand) and the total time is at most the baseline's.
 
-6. **Ship** with [ship-pr](../ship-pr/SKILL.md) from the worktree. The PR fixer that ship-pr may start goes through the same `budget.py check <budget>`: on exit 3 or 4 it starts none, the run closes with `budget.py close <budget> budget`, and the report lists the red checks as left. The PR description holds a table of each suite's time before (step 3) and after (step 5), and the tuner's causes and coverage additions as `python3 -I ../_shared/protocol/render.py tuner <path>/../tune-tests-run/reports/00-tests.json` prints them. Done when the PR exists.
+6. **Ship** with [ship-pr](../ship-pr/SKILL.md) from the worktree. The PR fixer that ship-pr may start goes through the same `budget.py check <budget>`: on exit 3 or 4 it starts none, the run closes with `budget.py close <budget> budget`, and the report lists the red checks as left. The PR description holds a table of each suite's time before (step 3) and after (step 5), and the tuner's causes and coverage additions as `python3 -I ../_shared/protocol/render.py tuner <path>/../tune-tests-run/reports/00-tests.json` prints them. Done when the PR exists. With a budget, once the PR exists and no check is left red for the budget's sake, close the run with `budget.py close <budget> done`.
 
-7. **Clean up**: once the PR is merged or closed, `git worktree remove <path>` and delete the baseline file and `tune-tests-run/`. A run that stopped on its budget cleans up nothing: it keeps the worktree, the baseline file and `tune-tests-run/` for the resume. A run that finished closes with `budget.py close <budget> done`.
+7. **Clean up**: once the PR is merged or closed, `git worktree remove <path>` and delete the baseline file and `tune-tests-run/`. A run that stopped on its budget cleans up nothing: it keeps the worktree, the baseline file and `tune-tests-run/` for the resume.
 
 ## Resume
 

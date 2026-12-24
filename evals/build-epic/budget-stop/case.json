@@ -1,1 +1,1 @@
-{"model": "claude-opus-5-5", "caps": {"turns": 250, "secs": 3600, "cost_usd": 8}, "install": ["build-epic", "telemetry"], "settings": {"build-epic": {"budget_usd": 1.5}}}
+{"model": "claude-opus-5-5", "caps": {"turns": 250, "secs": 3600, "cost_usd": 8}, "install": ["build-epic", "telemetry"], "settings": {"build-epic": {"budget_usd": 0.9}}}

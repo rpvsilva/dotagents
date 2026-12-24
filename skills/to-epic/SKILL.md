@@ -34,11 +34,11 @@ Input: any mix of pasted text, file paths and links (docs, Notion, Google Docs, 
    2. Each new issue, with `Blocked by #<n>` in its body and the labels from step 1. Write the body from the draft; keep the `Source` line.
    3. Link every issue (new and reused) as a sub-issue of the epic; on GitHub, `gh api -X POST repos/<owner>/<repo>/issues/<epic>/sub_issues -F sub_issue_id=<issue id>` (the `id`, not the number). Add native blocking links where the tracker has them (on GitHub, `gh api -X POST repos/<owner>/<repo>/issues/<n>/dependencies/blocked_by -F issue_id=<blocker id>`); when that call fails, the body's `Blocked by` line stands alone.
 
-   Done when the epic lists every issue as a sub-issue.
+   Done when the epic lists every issue as a sub-issue. With a budget, then close the run with `budget.py close <run> done`.
 
 ## Resume
 
-A rerun on the same run folder, with a higher budget or none given, reads only the sources with no note in `<run>/sources/`. It creates no issue twice: step 3's search finds those already on the tracker, and they appear as `reuse #<n>`. A `draft.md` whose first line is `Approved: <date>` is not drafted again, and with it the run reads no more sources: the issues are what the human approved. To add a source, the human asks for it, and the draft is approved again. The run goes on from the draft, but first runs step 3's search again and marks each issue already on the tracker `reuse #<n>`, then goes to step 6. A draft without that line is shown to the human again (step 5) and waits for approval. Never create an issue from a draft without that line. A run with all its work finished closes with `budget.py close <run> done`.
+A rerun on the same run folder, with a higher budget or none given, reads only the sources with no note in `<run>/sources/`. It creates no issue twice: step 3's search finds those already on the tracker, and they appear as `reuse #<n>`. A `draft.md` whose first line is `Approved: <date>` is not drafted again, and with it the run reads no more sources: the issues are what the human approved. To add a source, the human asks for it, and the draft is approved again. The run goes on from the draft, but first runs step 3's search again and marks each issue already on the tracker `reuse #<n>`, then goes to step 6. A draft without that line is shown to the human again (step 5) and waits for approval. Never create an issue from a draft without that line.
 
 ## Report
 
