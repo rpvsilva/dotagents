@@ -18,7 +18,7 @@ def write(path, text):
 
 class ViewTest(unittest.TestCase):
     def setUp(self):
-        self.run_dir = run = Path(tempfile.mkdtemp()) / "run"
+        self.run_dir = run = Path(tempfile.mkdtemp()).resolve() / "run"
         write(run / "tickets" / "01-notes.md", "# TT: Notes\nStatus: ready\nIssue: #404\nBlocked by: none\n")
         write(run / "tickets" / "02-snooze.md",
               "# TT: Snooze\nStatus: claimed\nIssue: #405\nBlocked by: 01\nClaimed by: someone\n")
@@ -103,7 +103,7 @@ class ViewTest(unittest.TestCase):
         self.assertLess(text.index("## Left"), re.search(r"^01 +merged", text, re.M).start())  # the table follows
 
     def test_a_report_before_the_plan_exists_names_the_setup_step_it_stopped_at(self):
-        run = Path(tempfile.mkdtemp()) / "run"
+        run = Path(tempfile.mkdtemp()).resolve() / "run"
         write(run / "run.md", "# Run\nRepo: /r\nDefault: main\n")
         self.run_dir = run
         self.record(spent_usd=26)
