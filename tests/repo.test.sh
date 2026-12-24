@@ -445,6 +445,46 @@ if grep -q '^## Remote subagents' skills/_shared/conventions.md; then
   fail "skills/_shared/conventions.md: restates Remote subagents; link ../remote-subagents/SKILL.md instead"
 fi
 
+# A skill that reads the budget honours it: it opts in to both shared keys, its SKILL.md links conventions.md#budget and
+# its needs.json declares telemetry. No skill but _shared restates the section's exit codes (the section says what to
+# do on each; a skill only says what its own run does). Prints `<file>: <problem>`; $1 is the skills folder.
+budget_fails() {
+  local d s opts n k
+  for d in "$1"/*/; do
+    s="${d%/}"; n="${s##*/}"
+    case "$n" in _*) continue ;; esac
+    opts=0
+    if [ -f "$s/settings.json" ]; then
+      for k in budget_usd budget_warn; do
+        if jq -e --arg k "$k" '.[$k] == {"shared": true}' "$s/settings.json" >/dev/null 2>&1; then opts=$((opts + 1)); fi
+      done
+    fi
+    if [ "$opts" -eq 1 ]; then echo "$s/settings.json: opts in to only one of budget_usd and budget_warn; take both"; fi
+    if [ "$opts" -gt 0 ]; then
+      grep -q 'conventions\.md#budget' "$s/SKILL.md" 2>/dev/null || echo "$s/SKILL.md: reads budget_usd but does not link ../_shared/conventions.md#budget"
+      jq -e '.needs.telemetry != null' "$s/needs.json" >/dev/null 2>&1 || echo "$s/needs.json: reads budget_usd but does not declare telemetry"
+    fi
+    grep -rnE '[Ee]xit [0-9]( or [0-9])? \((winding|spent|stopped|warned)|[Ee]xit 0: start it' "$s" --include='*.md' 2>/dev/null \
+      | sed 's/^\([^:]*:[0-9]*\):.*/\1: restates the Budget section'"'"'s exit codes; link conventions.md#budget instead/' || true
+  done
+}
+bad="$(budget_fails skills)"
+if [ -n "$bad" ]; then while read -r line; do fail "$line"; done <<<"$bad"; fi
+# Each break, on a copy of the real skills, must fail.
+bcopy="$(mktemp -d)"
+budget_break() { # $1 what, $2 the text the failure holds, then the edit, run in the copy
+  local what="$1" want="$2"
+  shift 2
+  rm -rf "$bcopy/skills"; cp -R skills "$bcopy/skills"
+  (cd "$bcopy" && "$@")
+  case "$(budget_fails "$bcopy/skills")" in *"$want"*) ;; *) fail "budget rule: does not fail on $what" ;; esac
+}
+budget_break "a skill that does not link the section" "does not link" sed -i.bak 's/conventions\.md#budget/conventions.md#x/g' skills/fix-pr/SKILL.md
+budget_break "a skill without the telemetry need" "does not declare telemetry" sh -c 'echo "{\"group\": \"pr-loop\", \"needs\": {}}" >skills/fix-pr/needs.json'
+budget_break "a skill that opts in to one key" "only one of" sh -c 'echo "{\"budget_usd\": {\"shared\": true}}" >skills/fix-pr/settings.json'
+budget_break "a skill restating the exit codes" "restates" sh -c 'echo "Exit 3 (winding down): stop." >>skills/fix-pr/SKILL.md'
+rm -rf "$bcopy"
+
 # Public groups name no one: the files a part outside group personal ships (and core's, through _shared) never name
 # Rui, his accounts, the company org or his cluster. The image default is the one documented Setting value, so rpvsilva
 # may appear in remote/settings.json and remote/README.md. Tests and fixtures are sample data, skipped on purpose.

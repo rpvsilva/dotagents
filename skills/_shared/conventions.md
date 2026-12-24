@@ -34,8 +34,6 @@ All of it goes through `python3 -I ../_shared/budget.py` (a path relative to thi
 - **Report.** Put `budget.py show <run>` in the report as printed: the stop reason, the final spend against the budget, an estimate or stale flag, a budget that was not enforced, and how to resume. It prints nothing when there is no record.
 - **Remote runs** pass `--for-run <run>` to `remote-agent`, so their cost counts in this run.
 
-Nothing in a skill that does not call `budget.py` yet enforces the budget: a run of such a skill with one set tells the human so at its start, then goes on.
-
 ## Subagents
 
 Start the named agent if your harness defines it, otherwise a general-purpose subagent told to follow the brief. Hand over the inputs the brief lists as **paths**, never summaries, so its read is not anchored on yours: the prompt is the brief's path, then one `<input>: <path>` line per input (the task, the run folder, the worktree, the report file), and never restates what those files hold. If your harness has no subagents, follow each brief yourself, one at a time, writing the same files.
