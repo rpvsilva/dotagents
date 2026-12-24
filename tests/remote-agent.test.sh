@@ -1489,6 +1489,41 @@ for bad in "$SANDBOX/no-such-run" "$SANDBOX/a-file"; do
   [ "$(ls "$W/.git/remote-agent")" = "$before" ] || fail "--for-run $bad: a run folder was made"
   [ ! -e "$SANDBOX/calls" ] || fail "--for-run $bad: kubectl was called"
 done
+# A run past its warning holds every start: its budget.json (read alone) says phase winding, spent or stopped. One line,
+# exit 1, before a run folder is made or the backend called. Open, done, not enforced, no record or an unreadable one
+# start as usual; a run already going, `result` and `prune` ignore the record.
+mkdir -p "$SANDBOX/budgeted"
+budgeted="$(cd "$SANDBOX/budgeted" && pwd -P)"
+for phase in winding spent stopped; do
+  printf '{"schema":"skill-budget/v1","enforced":true,"phase":"%s","spent_usd":22.6,"budget_usd":25}\n' "$phase" >"$budgeted/budget.json"
+  before="$(ls "$W/.git/remote-agent")"
+  code=0; from_sandbox --for-run "$budgeted" --name held "brief" "$W" || code=$?
+  [ "$code" = 1 ] || fail "held $phase: wanted exit 1, got $code: $(cat "$SANDBOX/out")"
+  [ "$(cat "$SANDBOX/out")" = "remote-agent: held: budget $phase, \$22.60 of \$25.00 ($budgeted)" ] \
+    || fail "held $phase: not the one line: $(cat "$SANDBOX/out")"
+  [ "$(ls "$W/.git/remote-agent")" = "$before" ] || fail "held $phase: a run folder was made"
+  [ ! -e "$SANDBOX/calls" ] || fail "held $phase: kubectl was called"
+done
+# result and prune ignore the record.
+code=0; (cd "$W" && "$REPO/scripts/remote-agent.sh" result t >/dev/null 2>&1) || code=$?
+[ "$code" = 0 ] || fail "result with a held record: exit $code"
+code=0; (cd "$W" && "$REPO/scripts/remote-agent.sh" prune --older-than 9999d --dry-run >/dev/null 2>&1) || code=$?
+[ "$code" = 0 ] || fail "prune with a held record: exit $code"
+# Starts as usual: open, done, enforced false, a held phase not enforced, an unreadable record, no record.
+for rec in '{"enforced":true,"phase":"open","spent_usd":1,"budget_usd":25}' '{"enforced":true,"phase":"done","spent_usd":1,"budget_usd":25}' \
+  '{"enforced":false,"phase":"winding","spent_usd":22.6,"budget_usd":25}' 'not json' ''; do
+  printf '%s' "$rec" >"$budgeted/budget.json"
+  code=0; from_sandbox --for-run "$budgeted" --name held-ok "brief" "$W" || code=$?
+  [ "$code" = 3 ] || fail "record '$rec': wanted a normal start (exit 3), got $code: $(cat "$SANDBOX/out")"
+done
+rm -f "$budgeted/budget.json"
+code=0; from_sandbox --for-run "$budgeted" --name held-ok "brief" "$W" || code=$?
+[ "$code" = 3 ] || fail "no record: wanted a normal start (exit 3), got $code: $(cat "$SANDBOX/out")"
+# Without --for-run a record is never read.
+printf '{"enforced":true,"phase":"stopped","spent_usd":30,"budget_usd":25}' >"$budgeted/budget.json"
+code=0; from_sandbox --name held-ok "brief" "$W" || code=$?
+[ "$code" = 3 ] || fail "no --for-run: wanted a normal start (exit 3), got $code: $(cat "$SANDBOX/out")"
+rm -f "$budgeted/budget.json"
 grep -q -- "--for-run" < <(cd "$W" && "$REPO/scripts/remote-agent.sh" --help) || fail "--help does not list --for-run"
 
 # `remote-agent prune --older-than <Nd|Nh> [--dry-run] [dir]` removes the records older than the age, by run.json's

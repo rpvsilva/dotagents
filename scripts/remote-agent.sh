@@ -16,7 +16,8 @@
 # is set for the one run. --home DIR ships the setup found under DIR (its .claude and
 # .agents pieces and .claude.json) in place of $HOME's; Settings, the token and the backend's client stay the real ones.
 # --for-run RUN_FOLDER names the run folder of the skill run that starts this one: its absolute real path is run.json's
-# for_run, so that run can list the remote runs it started; a folder that does not exist is refused, exit 1.
+# for_run, so that run can list the remote runs it started; a folder that does not exist is refused, exit 1. When that run's budget.json (read alone) has
+# phase winding, spent or stopped, a start is refused before any run folder: exit 1, `remote-agent: held: budget <phase>, $<spent> of $<budget> (<run>)`.
 #        remote-agent setup   (asks for the backend, its Settings, the harness and its credential: remote-agent-setup.sh)
 #        remote-agent check   (checks the backend's needs, then a dry run with no model call: remote-agent-check.sh)
 #        remote-agent image [--yes]   (offers a newer default runner image, or moves remote.image off an older
@@ -343,6 +344,20 @@ esac
 # The sandbox runs `claude -p "$brief"`, which would read a leading "-" as its own option (`--help` prints Claude's
 # usage and the run fails): refuse it here, before anything reaches the sandbox, whatever the harness.
 case "$brief" in -*) echo "remote-agent: the brief starts with \"-\", which claude would read as an option: ${brief%%$'\n'*}" >&2; exit 1 ;; esac
+# --for-run: a run past its warning starts nothing. Reads the budget record alone (no budget.py, no spend.py); a record
+# that is missing, unreadable, not enforced or in another phase starts the run as usual. Before any run folder or sandbox.
+if [ -n "$for_run" ] && [ -f "$for_run/budget.json" ]; then
+  held="$(jq -r 'if type == "object" and .enforced != false and (.phase | IN("winding", "spent", "stopped"))
+      and (.spent_usd | type == "number") and (.budget_usd | type == "number")
+    then "\(.phase) \(.spent_usd) \(.budget_usd)" else empty end' "$for_run/budget.json" 2>/dev/null | tr -d '\r')" || held=""
+  if [ -n "$held" ]; then
+    read -r held_phase held_spent held_budget <<<"$held"
+    held_spent="$(awk -v v="$held_spent" 'BEGIN { printf "%.2f", v }')"
+    held_budget="$(awk -v v="$held_budget" 'BEGIN { printf "%.2f", v }')"
+    echo "remote-agent: held: budget $held_phase, \$$held_spent of \$$held_budget ($for_run)" >&2
+    exit 1
+  fi
+fi
 root="$(git -C "${2:-$PWD}" rev-parse --show-toplevel 2>/dev/null)" || { echo "remote-agent: not in a git worktree: ${2:-$PWD}" >&2; exit 1; }
 run_image="${REMOTE_IMAGE:-}"
 run_pool="${REMOTE_POOL:-}"
