@@ -625,14 +625,52 @@ def collect(run, out):
             moved |= check_finish(run, ident, True, None, None, out)
             continue
         text = f["log"].read_text(encoding="utf-8", errors="replace") if f["log"].is_file() else ""
-        if "held: budget" in text:  # refused by the budget: nothing ran, so the task is `ready` again
-            release_task(run, ident)
-            out.append(f"OK {ident} ready held: budget")
+        if refused_by_budget(code, text):  # nothing ran; the task goes back, keeping any work it already holds
+            if task_has_work(run, ident):
+                runfolder.set_header(runfolder.task_file(run, ident), "Held", "budget")
+                out.append(f"OK {ident} held: budget, work kept")
+            else:
+                release_task(run, ident)
+                out.append(f"OK {ident} ready held: budget")
             moved = True
             continue
         tail = [ln for ln in text.splitlines() if ln.strip()][-3:]
         out.append(f"FAIL {ident} remote-exit {code}: {' | '.join(tail) or 'no stderr'} log={f['log']}")
     return moved
+
+
+REFUSAL = re.compile(r"^(\[[^\]]*\] )?remote-agent: held: budget \S+, \$[\d.]+ of \$[\d.]+ \(.*\)$")
+
+
+def refused_by_budget(code, text):
+    """Whether a remote run's exit and log are `remote-agent`'s own budget refusal: exit 1, its `held: budget` line,
+    and no sign the run started (a `claimed` or `transcript:` line)."""
+    lines = text.splitlines()
+    if code != "1" or any(ln.startswith("remote-agent: claimed") or "transcript:" in ln for ln in lines):
+        return False
+    return any(REFUSAL.match(ln) for ln in lines)
+
+
+def task_has_work(run, ident):
+    """Whether task `ident` holds work a release would destroy: a `Finished:` line, uncommitted changes in its
+    worktree, or commits on its branch its ticket branch lacks. When git can't tell, True."""
+    from start_task import slug
+    path = runfolder.task_file(run, ident)
+    if runfolder.get(path, "Finished"):
+        return True
+    ticket = runfolder.ticket_file(run, (runfolder.get(path, "Ticket") or ident.split("-")[0]).split(" ")[0])
+    branch = (runfolder.get(ticket, "Branch") or "").strip()
+    repo = core.resolve(runfolder.run_info(run)["Repo"])
+    task_branch = f"task/{slug(branch)}/{ident.split('-')[1]}"
+    wt = run / "worktrees" / ident
+    if wt.is_dir():
+        status = git(wt, "status", "--porcelain")
+        if status is None or status:
+            return True
+    if git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{task_branch}") is None:
+        return False
+    ahead = git(repo, "rev-list", "--count", f"refs/heads/{branch}..refs/heads/{task_branch}")
+    return ahead is None or ahead != "0"
 
 
 def release_task(run, ident):

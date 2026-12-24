@@ -305,15 +305,91 @@ class RemoteTest(BudgetRun):
         self.phase("open")
         self.assertEqual(self.started_args("01-02")[:2], ["--for-run", str(self.run_dir)])
 
-    def test_a_remote_run_refused_by_the_budget_leaves_its_task_ready_not_failed(self):
-        self.put(("tickets/01-a.md", ticket("01", "building")), ("tasks/01-01-x.md", task("01-01", "in-progress", "x.py")),
-                 ("remote/01-01.pid", "99999999\n"), ("remote/01-01.exit", "1\n"),
-                 ("remote/01-01.log", "[x] remote-agent: held: budget\n"))
+    REFUSAL = "[x] remote-agent: held: budget warning, $22.6 of $25 (/tmp/run)\n"
+
+    def git(self, *args, cwd=None):
+        return subprocess.run(["git", "-C", str(cwd or self.repo), "-c", "user.name=T", "-c", "user.email=t@e", *args],
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    def refused(self, task_extra="", log=None, code="1"):
+        """Task 01-01 in-progress with a real worktree on `task/t01/01`, its remote run ended with `code`."""
+        self.git("commit", "-q", "--allow-empty", "-m", "first")
+        self.git("branch", "feat/t01")
+        wt = self.run_dir / "worktrees" / "01-01"
+        self.git("worktree", "add", "-q", "-b", "task/t01/01", str(wt), "feat/t01")
+        self.put(("tickets/01-a.md", ticket("01", "building")),
+                 ("tasks/01-01-x.md", task("01-01", "in-progress", "x.py", extra=task_extra)),
+                 ("remote/01-01.pid", "99999999\n"), ("remote/01-01.exit", code + "\n"),
+                 ("remote/01-01.log", self.REFUSAL if log is None else log))
         out = []
         nxt.collect(self.run_dir, out)
+        return out, wt
+
+    def status(self):
+        return runfolder.get(runfolder.task_file(self.run_dir, "01-01"), "Status")
+
+    def test_a_first_start_refused_by_the_budget_goes_back_to_ready_with_its_worktree_removed(self):
+        out, wt = self.refused()
         self.assertEqual(out, ["OK 01-01 ready held: budget"])
-        self.assertEqual(runfolder.get(runfolder.task_file(self.run_dir, "01-01"), "Status"), "ready")
+        self.assertEqual(self.status(), "ready")
+        self.assertFalse(wt.exists())
         self.assertFalse((self.run_dir / "remote" / "01-01.pid").exists())
+
+    def test_a_reissue_refused_by_the_budget_keeps_the_uncommitted_work(self):
+        wt = self.run_dir / "worktrees" / "01-01"
+        self.git("commit", "-q", "--allow-empty", "-m", "first")
+        self.git("branch", "feat/t01")
+        self.git("worktree", "add", "-q", "-b", "task/t01/01", str(wt), "feat/t01")
+        write(wt / "x.py", "work\n")
+        self.put(("tickets/01-a.md", ticket("01", "building")), ("tasks/01-01-x.md", task("01-01", "in-progress", "x.py")),
+                 ("remote/01-01.pid", "99999999\n"), ("remote/01-01.exit", "1\n"), ("remote/01-01.log", self.REFUSAL))
+        out = []
+        nxt.collect(self.run_dir, out)
+        self.assertEqual((wt / "x.py").read_text(encoding="utf-8"), "work\n")
+        self.assertEqual(self.status(), "in-progress")
+        self.assertEqual(runfolder.get(runfolder.task_file(self.run_dir, "01-01"), "Held"), "budget")
+
+    def test_a_finished_task_sent_back_and_refused_keeps_its_commits_and_status(self):
+        wt = self.run_dir / "worktrees" / "01-01"
+        self.git("commit", "-q", "--allow-empty", "-m", "first")
+        self.git("branch", "feat/t01")
+        self.git("worktree", "add", "-q", "-b", "task/t01/01", str(wt), "feat/t01")
+        write(wt / "x.py", "done\n")
+        self.git("add", "x.py", cwd=wt)
+        self.git("commit", "-qm", "work", cwd=wt)
+        tip = self.git("rev-parse", "task/t01/01")
+        self.put(("tickets/01-a.md", ticket("01", "building")),
+                 ("tasks/01-01-x.md", task("01-01", "in-progress", "x.py", extra="Finished: 2026-01-01T00:00:00Z\n")),
+                 ("remote/01-01.pid", "99999999\n"), ("remote/01-01.exit", "1\n"), ("remote/01-01.log", self.REFUSAL))
+        nxt.collect(self.run_dir, [])
+        self.assertTrue(wt.is_dir())
+        self.assertEqual(self.git("rev-parse", "task/t01/01"), tip)
+        self.assertEqual(self.status(), "in-progress")
+        self.assertEqual(runfolder.get(runfolder.task_file(self.run_dir, "01-01"), "Held"), "budget")
+
+    def test_commits_the_ticket_branch_lacks_keep_the_task_even_with_no_finished_line(self):
+        wt = self.run_dir / "worktrees" / "01-01"
+        self.git("commit", "-q", "--allow-empty", "-m", "first")
+        self.git("branch", "feat/t01")
+        self.git("worktree", "add", "-q", "-b", "task/t01/01", str(wt), "feat/t01")
+        self.git("commit", "-q", "--allow-empty", "-m", "work", cwd=wt)
+        self.put(("tickets/01-a.md", ticket("01", "building")), ("tasks/01-01-x.md", task("01-01", "in-progress", "x.py")),
+                 ("remote/01-01.pid", "99999999\n"), ("remote/01-01.exit", "1\n"), ("remote/01-01.log", self.REFUSAL))
+        nxt.collect(self.run_dir, [])
+        self.assertTrue(wt.is_dir())
+        self.assertEqual(self.status(), "in-progress")
+
+    def test_an_agents_own_progress_line_naming_the_refusal_is_not_a_refusal(self):
+        log = '[x]   \u2192 Bash grep -rn "held: budget" scripts\n'
+        out, wt = self.refused(log=log)
+        self.assertTrue(out[0].startswith("FAIL 01-01 remote-exit 1"))
+        self.assertTrue(wt.is_dir())
+        self.assertEqual(self.status(), "in-progress")
+
+    def test_a_log_that_shows_the_run_started_is_not_a_refusal(self):
+        out, wt = self.refused(log="remote-agent: claimed pod\n" + self.REFUSAL)
+        self.assertTrue(out[0].startswith("FAIL 01-01 remote-exit 1"))
+        self.assertTrue(wt.is_dir())
 
 
 class StartTest(unittest.TestCase):
