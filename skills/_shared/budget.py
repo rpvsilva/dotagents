@@ -282,8 +282,13 @@ def spent_line(record):
             "The budget is reached: nothing new starts; record what returns and report.")
 
 
+def resume_over(record):
+    """What a budget must be over to resume the run, to the cent: the spend and the budget it stopped at."""
+    return math.ceil(max(record["spent_usd"], record.get("budget_usd") or 0) * 100 - 1e-9) / 100
+
+
 def stopped_line(record):
-    over = math.ceil(record["spent_usd"] * 100 - 1e-9) / 100
+    over = resume_over(record)
     return (f"Budget: {share(record['spent_usd'], record['budget_usd'])}. This run is stopped; "
             f"resume it with a budget over ${usd(over)}, such as --budget {resume_budget(record)}.")
 
@@ -449,9 +454,11 @@ def start(args):
             stale = measured(record, run / "budget.json")
             if stale:
                 stale = f"the spend can't be read: {stale}"
-        if resumed and not stale and record["spent_usd"] >= budget:  # a run that is already spent stays so
+        if resumed and record["spent_usd"] >= budget:  # a run that is already spent stays so, on the last figure
             record.update(tool=tool, budget_usd=budget, warn_at=warn, source=source, enforced=True, why=None,
                           phase="spent")
+            if stale:
+                record["stale"] = stale
             write_json(run / "budget.json", record)
             print(stopped_line(record))
             return 4
@@ -587,15 +594,20 @@ def show(args):
         print(f"Budget: {phase}, the run is not closed")
     print(f"Spent: ${usd(spent)} of ${usd(budget)} ({round(100 * spent / budget)}%)" + (", final" if ended else ""))
     if record.get("estimated"):
-        names = ", ".join(str(u["what"]) for u in record["unpriced"])
-        print(f"Estimate: {names} has no price and counts at the dearest priced model")
+        priced = [str(u["what"]) for u in record["unpriced"] if u.get("usd") is not None]
+        blank = [str(u["what"]) for u in record["unpriced"] if u.get("usd") is None]
+        if priced:
+            print(f"Estimate: {', '.join(priced)} has no price and counts at the dearest priced model")
+        if blank:
+            print(f"Not counted: {', '.join(blank)} has no cost and no tokens, so the total may be low")
     if record.get("stale"):
         print(f"Stale: {record['stale']}; the figure is the last one read and covers what was measured before")
     if not record.get("enforced"):
         print(f"Not enforced: {record.get('why')}; the run went on without a limit")
     if phase != "done":
         print(f"Resume: run {record['skill']} again on this run ({args.run}) with --budget {resume_budget(record)} "
-              f"or more, over ${usd(spent)} spent divided by the warning point {money(record['warn_at'])}")
+              f"or more: over ${usd(resume_over(record))} (the spend and the budget it stopped at), and over "
+              f"${usd(spent)} spent divided by the warning point {money(record['warn_at'])}")
     return 0
 
 

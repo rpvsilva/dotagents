@@ -929,11 +929,11 @@ class Folder(Base):
         self.assertEqual(proc.stdout.splitlines()[0], f"run={older}")
 
     def test_the_stopped_line_shows_cents_and_suggests_a_budget_over_the_exact_spend(self):
-        self.stop_run("2026-12-01", 23.0032, 1000, budget=25)
+        self.stop_run("2026-12-01", 23.0032, 1000, budget=20)
         self.in_session("s1")
-        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-01", "--budget", "25")
+        proc = self.budget("start", "--skill", SKILL, "--name", "2026-12-01", "--budget", "20")
         self.assertEqual(proc.returncode, 4, proc.stderr)
-        self.assertIn("$23.00 of $25.00", proc.stdout)
+        self.assertIn("$23.00 of $20.00", proc.stdout)
         self.assertNotIn("23.0032", proc.stdout)
         self.assertIn("over $23.01", proc.stdout)
         suggested = int(re.search(r"--budget (\d+)", proc.stdout).group(1))
@@ -996,3 +996,92 @@ class Nesting(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Matrix(PolicyBase):
+    """Review findings of 03-01 at 0d09b78: exit code, phase and printed line agree."""
+
+    def hide_log(self):
+        (self.home / ".claude").rename(self.home / ".claude-gone")
+
+    def test_a_spent_run_whose_log_cannot_be_read_stays_spent_at_a_lower_budget_and_goes_on_at_a_higher_one(self):
+        self.run_at(30)
+        self.assertEqual(self.check().returncode, 4)
+        self.hide_log()
+        proc = self.start("--budget", "10")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        record = self.record()
+        self.assertEqual((record["phase"], record["budget_usd"]), ("spent", 10))
+        self.assertTrue(record["stale"])
+        self.assertGreaterEqual(record["spent_usd"], 30)
+        proc = self.start("--budget", "40")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("stale", proc.stdout)
+        self.assertEqual(self.record()["phase"], "open")
+
+    def test_the_stopped_line_names_the_budget_it_stopped_at_and_every_budget_it_accepts_resumes_the_run(self):
+        self.run_at(23.5)
+        self.check()
+        self.budget("close", str(self.run_folder), "budget")
+        proc = self.start("--budget", "24")
+        self.assertEqual(proc.returncode, 4, proc.stderr)
+        self.assertIn("over $25.00", proc.stdout)
+        shown = self.budget("show", str(self.run_folder)).stdout
+        self.assertIn("over $25.00", shown)
+        suggested = int(re.search(r"--budget (\d+)", proc.stdout).group(1))
+        self.assertEqual(int(re.search(r"--budget (\d+)", shown).group(1)), suggested)
+        self.assertEqual(self.start("--budget", "25.01").returncode, 0)
+        self.assertEqual(self.record()["phase"], "winding")
+        self.budget("close", str(self.run_folder), "budget")
+        self.assertEqual(self.start("--budget", str(suggested)).returncode, 0)
+        self.assertEqual(self.record()["phase"], "open")
+
+    def test_show_names_a_remote_run_with_no_cost_as_not_counted_beside_a_priced_stand_in(self):
+        self.run_at(0, entries=[*invoke(0), turn(1, model="gpt-unpriced-9")])
+        self.remote_run("agent-blank", {"harness": "claude"})
+        self.check()
+        out = self.budget("show", str(self.run_folder)).stdout
+        self.assertIn("Estimate: gpt-unpriced-9 has no price and counts at the dearest priced model", out)
+        self.assertRegex(out, r"Not counted: remote run 01-02 .*total may be low")
+        self.assertNotIn("Estimate: gpt-unpriced-9, remote run", out)
+
+    def test_show_names_only_the_uncounted_run_when_nothing_has_a_stand_in(self):
+        self.run_at(0)
+        self.remote_run("agent-blank", {"harness": "claude"})
+        self.check()
+        out = self.budget("show", str(self.run_folder)).stdout
+        self.assertNotIn("Estimate:", out)
+        self.assertIn("Not counted: remote run 01-02", out)
+
+    def test_every_phase_with_the_spend_readable_or_not_and_each_budget_agrees_on_code_phase_and_line(self):
+        # (spend, budget at start, then a start at a new budget) -> check/start exit code, phase, line fragment
+        for usd, budget, closed, new, readable, code, phase, fragment in [
+            (5, "25", None, "25", True, 0, "open", "counting"),
+            (23, "25", None, "25", True, 0, "winding", "counting"),
+            (30, "25", None, "25", True, 4, "spent", "stopped"),
+            (30, "25", None, "20", True, 4, "spent", "stopped"),
+            (30, "25", None, "40", True, 0, "open", "counting"),
+            (30, "25", None, "20", False, 4, "spent", "stopped"),
+            (30, "25", None, "40", False, 0, "open", "stale"),
+            (23.5, "25", "budget", "24", True, 4, "stopped", "over $25.00"),
+            (23.5, "25", "budget", "25", True, 4, "stopped", "over $25.00"),
+            (23.5, "25", "budget", "40", True, 0, "open", "counting"),
+            (23.5, "25", "budget", "40", False, 0, "open", "stale"),
+            (23.5, "25", "budget", "24", False, 4, "stopped", "over $25.00"),
+            (23.5, "25", "done", "40", True, 0, "open", "counting"),
+        ]:
+            with self.subTest(usd=usd, closed=closed, new=new, readable=readable):
+                self.tearDown()
+                self.setUp()
+                self.run_at(usd, budget)
+                self.check()
+                if closed:
+                    self.budget("close", str(self.run_folder), closed)
+                if not readable:
+                    self.hide_log()
+                proc = self.start("--budget", new)
+                self.assertEqual((proc.returncode, self.record()["phase"]), (code, phase), proc.stdout)
+                self.assertIn(fragment, proc.stdout)
+                self.assertEqual(self.check().returncode, {"open": 0, "winding": 3}.get(phase, 4))
+                shown = self.budget("show", str(self.run_folder)).stdout
+                self.assertIn(f"of ${float(new):.2f}" if phase != "stopped" else "of $25.00", shown)
