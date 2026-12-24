@@ -264,6 +264,10 @@ export type Price = readonly [input: number, output: number, cacheRead: number, 
  * until then.
  */
 export const PRICES: Readonly<Record<string, Price>> = {
+  'claude-opus-5-6': [4, 20, 0.2, 5, 8],
+  'claude-sonnet-5-6': [2, 10, 0.1, 2.5, 4],
+  'claude-fable-5-2': [8, 40, 0.2, 10, 16],
+  'claude-mythos-5-2': [8, 40, 0.2, 10, 16],
   'claude-fable-5-1': [10, 50, 0.25, 12.5, 20],
   'claude-mythos-5-1': [10, 50, 0.25, 12.5, 20],
   'claude-fable-5': [10, 50, 1, 12.5, 20],

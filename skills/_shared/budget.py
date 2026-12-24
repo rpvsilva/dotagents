@@ -69,12 +69,12 @@ def now():
 
 
 def settings_command():
-    found = shutil.which("settings")
-    if found:
-        return [found]
     home = Path.home() / ".agents" / "bin" / "settings"
     if home.exists():
         return [str(home)]
+    found = shutil.which("settings")
+    if found:
+        return [found]
     return ["bash", str(ROOT / "scripts" / "settings.sh")]
 
 

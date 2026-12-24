@@ -4,7 +4,10 @@ import json
 import os
 import re
 import shutil
+import stat
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -372,6 +375,44 @@ class PilotBuildEpicTest(EvalSandbox):
         decisions = (run / "decisions.md").read_text()
         self.assertLess(int(re.search(r"^parallel: (\d+)$", decisions, re.M).group(1)),
                         len(list((run / "tasks").glob("01-*.md"))))
+
+    def test_budget_stop_test_command_passes_in_the_fixture_with_a_python_that_cannot_import_pytest(self):
+        case = CASES / "budget-stop"
+        command = re.search(r"^test_command: (.*)$", (case / "input" / "run" / "decisions.md").read_text(), re.M).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            work, shim = tmp / "work", tmp / "shim"
+            shutil.copytree(case / "fixture", work)
+            shim.mkdir()
+            # `python3 -I -m <module> ...` as the case runs it, with pytest, _pytest and pluggy refused as imports.
+            (shim / "run_module.py").write_text(
+                "import runpy, sys\n"
+                "class Refuse:\n"
+                "    def find_spec(self, name, path=None, target=None):\n"
+                "        if name.split('.')[0] in ('pytest', '_pytest', 'pluggy'):\n"
+                "            raise ImportError('No module named ' + name)\n"
+                "sys.meta_path.insert(0, Refuse())\n"
+                "sys.argv = sys.argv[1:]\n"
+                "runpy.run_module(sys.argv[0], run_name='__main__', alter_sys=True)\n", encoding="utf-8")
+            (shim / "python3").write_text(
+                "#!/bin/sh\n"
+                '[ "$1" = -I ] && shift\n'
+                '[ "$1" = -m ] || { echo "shim: only -m is supported" >&2; exit 2; }\n'
+                "shift\n"
+                f'exec "{sys.executable}" -I "{shim / "run_module.py"}" "$@"\n', encoding="utf-8")
+            # Stands in for `capped`, which a bare CI home does not hold.
+            (shim / "capped").write_text('#!/bin/sh\n[ "$1" = -- ] && shift\nexec "$@"\n', encoding="utf-8")
+            for tool in (shim / "python3", shim / "capped"):
+                tool.chmod(tool.stat().st_mode | stat.S_IXUSR)
+            env = {**os.environ, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}"}
+            refused = subprocess.run(["python3", "-I", "-m", "pytest"], cwd=work, capture_output=True, encoding="utf-8",
+                                     env=env)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn("No module named pytest", refused.stderr)
+            proc = subprocess.run(["bash", "-c", command], cwd=work, capture_output=True, encoding="utf-8", env=env,
+                                  stdin=subprocess.DEVNULL)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertRegex(proc.stderr + proc.stdout, r"Ran [1-9]\d* tests?")
 
     def test_budget_stop_passes_on_a_good_run_folder(self):
         result_ = self.run_budget_stop()

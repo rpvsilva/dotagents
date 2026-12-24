@@ -13,9 +13,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.15" }
-      - run: pip install --require-hashes -r requirements-ci.txt
       # Python imports a tracked .pyc/.pyd/.so in place of the reviewed source; .gitignore does not stop `git add -f`.
       - run: "! git ls-files -- '*.pyc' '*.pyd' '*.so' | grep ."
-      # -I: a pytest.py in the repo root cannot stand in for pytest.
-      # -c: an added pytest.toml, .pytest.toml or .pytest.ini cannot replace the pytest config.
-      - run: python -I -m pytest -q -c pyproject.toml
+      # -I: a unittest.py in the repo root cannot stand in for the standard library.
+      - run: python3 -I -m unittest discover -s tests -t . -p '*_test.py'
