@@ -85,6 +85,7 @@ runit_held 'remote-agent-args: {"name": "r", "for_run": "/tmp/run"}
 Brief.' 0
 [ "$code" -eq 1 ] || fail "held start: wanted exit 1, got $code"
 [ ! -s "$SANDBOX/out" ] || fail "held start: printed an older run's result: $(cat "$SANDBOX/out")"
+# shellcheck disable=SC2016 # a literal $ in the line
 grep -qx 'remote-agent: held: budget winding, \$22.60 of \$25.00 (/tmp/run)' "$SANDBOX/err" || fail "held start: line not on stderr: $(cat "$SANDBOX/err")"
 
 # A wrong task line exits 2 before remote-agent runs.
