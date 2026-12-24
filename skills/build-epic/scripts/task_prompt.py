@@ -71,8 +71,6 @@ def step(ctx):
     if budget.phase_of(budget.load(ctx.run_dir)) != budget.OPEN:
         runfolder.set_header(marked, "Held", "budget")
         raise core.Fail("budget")
-    if runfolder.get(marked, "Held"):
-        runfolder.set_header(marked, "Held", "none")
     task = taskwt.Task(ctx)
     agent = protocol.schema("implementer")["agent"]
     run = ctx.run_dir
@@ -130,6 +128,12 @@ def step(ctx):
     prompt = prompts / f"{ctx.id}-{n}.md"
     prompt.write_text(protocol.prompt("implementer", inputs, "~/.agents/skills" if opts["remote"] else None), encoding="utf-8")
     ctx.note(prompt.read_text(encoding="utf-8"))
+    held = (runfolder.get(marked, "Held") or "").strip()  # cleared once the prompt exists, never before
+    if held:
+        if held in ("reissue", "budget") and (held == "reissue" or budget.task_has_work(ctx.run_dir, ctx.id)) \
+                and runfolder.get(marked, "Status") == "in-progress":
+            runfolder.set_header(marked, "Kept", "yes")  # resume.py: this task holds work until it is finished
+        runfolder.set_header(marked, "Held", "none")
     if not opts["remote"]:
         return "local", f"prompt={prompt} agent={agent}"
     args = ["--name", task.path.stem, "--agent", agent]

@@ -1,6 +1,8 @@
 """Tests for `status.py` (the run at a glance) and `resume.py` (SKILL.md's resume rules in one call)."""
 import json
+import os
 import shutil
+import time
 import subprocess
 import sys
 import unittest
@@ -440,6 +442,38 @@ class BudgetResumeTest(unittest.TestCase):
         self.assertEqual(keep.read_text(encoding="utf-8"), "x = 1\n")
         self.assertEqual(self.held("01-01"), "none")
         self.assertEqual(self.next_lines()[0], "wait 01-01 implementer")
+
+    def test_a_kept_task_stays_known_as_holding_work_after_its_prompt_clears_the_hold(self):
+        self.add_task("01-01", "in-progress")
+        self.hold("01-01")
+        keep = write(self.run_dir / "worktrees" / "01-01" / "new.py", "x = 1\n")  # uncommitted
+        self.plan()
+        self.assertEqual(self.resume("--budget", "60"), "OK run resumed 0 actions reissue=01-01")
+        lines = self.drive("next", "--go", "--no-ship").splitlines()  # the reissue prompt clears `Held:`
+        self.assertEqual(len([ln for ln in lines if ln.startswith("agent 01-01 ")]), 1, lines)
+        self.assertEqual(self.held("01-01"), "none")
+        for _ in range(2):  # the agent has not reported: a rerun must not release the worktree
+            self.assertEqual(self.resume("--budget", "60"), "OK run resumed 0 actions reissue=01-01")
+            self.assertEqual(self.status(self.run_dir / "tasks" / "01-01-x.md"), "in-progress")
+            self.assertEqual(keep.read_text(encoding="utf-8"), "x = 1\n")
+            self.assertTrue(self.branch_exists("task/alpha/01"))
+            self.assertEqual(self.next_lines()[0], "reissue 01-01")
+
+    def test_a_fresh_report_without_a_finished_line_is_left_for_finish_and_an_older_one_goes_back_to_ready(self):
+        a = self.add_task("01-01", "in-progress")
+        b = self.add_task("01-02", "in-progress")
+        self.plan()
+        write(self.run_dir / "reports" / "01-01.json", '{"status": "done"}\n')
+        write(self.run_dir / "reports" / "01-02.json", "{}\n")
+        now = time.time()
+        os.utime(self.run_dir / "reports" / "01-01.json", (now + 10, now + 10))  # newer than the task file
+        os.utime(self.run_dir / "reports" / "01-02.json", (now - 100, now - 100))
+        os.utime(b, (now - 10, now - 10))
+        os.utime(a, (now - 10, now - 10))
+        self.assertEqual(self.resume("--budget", "60"), "OK run resumed 1 actions")
+        self.assertEqual(self.status(a), "in-progress")
+        self.assertEqual(self.status(b), "ready")
+        self.assertIn("finish 01-01", self.next_lines())
 
     def test_a_held_task_with_a_finished_line_keeps_its_work_and_goes_on_to_its_merge(self):
         self.add_task("01-01", "in-progress")

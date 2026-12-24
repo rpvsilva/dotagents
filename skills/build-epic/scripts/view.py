@@ -138,7 +138,8 @@ def budget_block(run, r):
             if r.status(ttext) == "done":
                 done.append(f"  - task {tid} done")
             else:
-                held = " (held: budget)" if (runfolder.header(ttext, "Held") or "").strip() == "budget" else ""
+                mark = (runfolder.header(ttext, "Held") or "").strip()
+                held = {"budget": " (held: budget)", "reissue": " (waiting to be started again)"}.get(mark, "")
                 left.append(f"  - task {tid} {r.status(ttext)}{held}")
     if not r.tickets:
         step = plan_step(run)

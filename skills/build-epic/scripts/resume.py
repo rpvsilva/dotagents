@@ -9,8 +9,8 @@ budget), resume prints `OK run stopped <the Budget line>` and changes nothing el
 `Held:` line and settles the tasks as below, except that a task that was `Held: budget` and holds work (a `Finished:`
 line, uncommitted changes in its worktree, commits its ticket branch lacks) keeps its worktree and branch: with a
 `Finished:` line it goes on to its merge, with a fresh report to `finish`, and with neither it is named in the OK line's
-`reissue=<ids>` for the orchestrator to start again in the same worktree, and keeps `Held: reissue` (so a rerun of
-resume still sees it holds work) until `task_prompt.py` writes its new prompt. A held task with no work goes back to `ready`.
+`reissue=<ids>` for the orchestrator to start again in the same worktree, and keeps `Held: reissue` until `task_prompt.py` writes its new prompt, which
+clears it and writes `Kept: yes` (a rerun of resume still sees the task holds work until it is finished). A held task with no work goes back to `ready`.
 An explorer whose prompt is written and whose note and output are missing never reported: its prompt is deleted, so
 `next.py` asks for it again.
 
@@ -94,13 +94,18 @@ class Resume:
     def held(self, path):
         return (runfolder.get(path, "Held") or "").strip().lower() not in ("", "none")
 
+    def kept(self, path):
+        """`Kept: yes`: `task_prompt.py` cleared a `Held:` mark on a task holding work, so its implementer may still be
+        working in the worktree: the work stays known until the task is finished."""
+        return (runfolder.get(path, "Kept") or "").strip().lower() == "yes"
+
     def tasks(self):
         """Settles the in-progress tasks; returns the ids to start again (held with work, no report, no `Finished:`)."""
         again = []
         for path in sorted((self.run / "tasks").glob("*.md")):
             if runfolder.get(path, "Status") != "in-progress":
                 continue
-            held = self.held(path)
+            held = self.held(path) or self.kept(path)
             ident = path.stem.split("-", 2)
             ident = f"{ident[0]}-{ident[1]}"
             commit = self.landed(path)
@@ -113,6 +118,8 @@ class Resume:
                     again.append(ident)
             elif not runfolder.get(path, "Finished") and not self.reported(path, ident):
                 self.drop_worktree(path)
+                if self.kept(path):
+                    runfolder.set_header(path, "Kept", "none")
                 self.set_status(path, "ready")
         return again
 
@@ -124,7 +131,7 @@ class Resume:
         """Clears each `Held:` line (`none`, as `task_prompt.py` does), except a task to start again keeps `reissue`:
         a rerun of resume still sees it holds work, and `task_prompt.py` clears the mark with the prompt it writes."""
         for path in sorted((self.run / "tasks").glob("*.md")):
-            if self.held(path):
+            if self.held(path) or (self.kept(path) and "-".join(path.stem.split("-", 2)[:2]) in again):
                 ident = "-".join(path.stem.split("-", 2)[:2])
                 runfolder.set_header(path, "Held", "reissue" if ident in again else "none")
 

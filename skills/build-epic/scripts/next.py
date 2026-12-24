@@ -476,6 +476,8 @@ HOW = {
                         "remote-review` or `remote-exit` line, the next `--go` prepares it here and prints its `agent` "
                         "line"),
     "clean": "`clean.py <run>`", "report": "`status.py <run> --write`, then show `view.py <run> report`",
+    "report-done": ("`budget.py close <run> done` (`../_shared/budget.py`, from the repo's folder), `status.py <run> --write`, "
+                    "then show `view.py <run> report`"),
     "report-budget": ("`budget.py close <run> budget` (`../_shared/budget.py`), `status.py <run> --write`, then show "
                       "`view.py <run> report` as printed (it opens with the budget block): the run stopped on its budget"),
     "budget": ("`budget.py start <run> --skill build-epic` (`../_shared/budget.py`, from the repo's folder), with "
@@ -499,7 +501,7 @@ def unguarded(run, d):
             return open_
 
 
-def how(line, remote=False, held=()):
+def how(line, remote=False, held=(), recorded=False):
     """`line` with the one instruction its action needs inside its step-file note, so the step file is read only for
     a `FAIL` or a case the instruction does not cover; a ticket review's names the remote way when `remote`, and a
     ticket merge the clauses `held` (`unguarded`) to check by hand."""
@@ -510,6 +512,8 @@ def how(line, remote=False, held=()):
     key = words[0]
     if line.startswith("report run budget"):
         key = "report-budget"
+    elif recorded and key == "report":
+        key = "report-done"
     if key == "ship" and len(words) > 2:
         key = {"review": "ship-review", "merge": "ship-merge"}.get(words[2], words[2])
     text = (remote and HOW.get(f"{key}-remote")) or HOW.get(key)
@@ -732,9 +736,11 @@ def go(run, remote, out, ship=True, gate=None):
             elif act == "review" and line not in tried:
                 tried.add(line)
                 launches += prepare_task_review(run, ident)
-            elif act == "reissue":  # the worktree, its work and its branch stay as they are: no `start_task.py`
-                launches.append(launch(run, ident, remote))
-                moved = True
+            elif act == "reissue" and line not in tried:  # the worktree, its work and its branch stay: no `start_task.py`
+                tried.add(line)
+                res = launch(run, ident, remote)
+                launches.append(res)
+                moved |= res.startswith(("agent ", "remote "))
             elif act == "dispatch":
                 res, rc = script("start_task", run, ident)
                 out.append(res)
@@ -1113,7 +1119,7 @@ def main(argv):
         launched = {ln.split(" ")[1] for ln in out if ln.startswith(("agent ", "remote "))}
         left = [ln for ln in left if not (ln.startswith("wait ") and ln.split(" ")[1] in launched)]
         held = unguarded(run, d) if any(ln.startswith("ship ") for ln in left) else []
-        print("\n".join(gate.notes + out + [how(line, run_remote(run, []), held) for line in left]))
+        print("\n".join(gate.notes + out + [how(line, run_remote(run, []), held, budget.load(run) is not None) for line in left]))
         return 0
     if len(flags) != 0:
         print("FAIL run usage: next.py <run> [--go | --wait | --returned <TT-NN> ... | --triaged <TT> fix|none]")
@@ -1123,7 +1129,7 @@ def main(argv):
     gate = budget.Gate(run)
     lines = actions(run, d, slots, gate)
     held = unguarded(run, d) if any(ln.startswith("ship ") for ln in lines) else []
-    print("\n".join(gate.notes + [how(line, run_remote(run, []), held) for line in lines]))
+    print("\n".join(gate.notes + [how(line, run_remote(run, []), held, budget.load(run) is not None) for line in lines]))
     return 0
 
 

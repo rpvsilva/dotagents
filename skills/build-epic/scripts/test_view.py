@@ -102,6 +102,12 @@ class ViewTest(unittest.TestCase):
         self.assertIn("  - task 02-01 in-progress (held: budget)", left)
         self.assertLess(text.index("## Left"), re.search(r"^01 +merged", text, re.M).start())  # the table follows
 
+    def test_a_task_held_for_a_reissue_shows_as_waiting_to_be_started_again(self):
+        write(self.run_dir / "tasks" / "02-01-more.md",
+              "# 02-01: more\nStatus: in-progress\nTicket: 02\nBlocked by: none\nHeld: reissue\n")
+        self.record()
+        self.assertIn("  - task 02-01 in-progress (waiting to be started again)", self.view("report"))
+
     def test_a_report_before_the_plan_exists_names_the_setup_step_it_stopped_at(self):
         run = Path(tempfile.mkdtemp()).resolve() / "run"
         write(run / "run.md", "# Run\nRepo: /r\nDefault: main\n")

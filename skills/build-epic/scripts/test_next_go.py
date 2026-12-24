@@ -1,6 +1,7 @@
 """Tests for `next.py --go` and `--returned`: the actions needing no decision done in one call, as a run does them."""
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -439,6 +440,22 @@ class GoTest(unittest.TestCase):
         self.assertEqual(runfolder.get(self.run / "tasks" / "01-01-x.md", "Held"), "none")
         self.assertIn("wait 01-01 implementer", self.next())
         self.assertNotIn("reissue 01-01", self.next("--go", "--no-ship"))
+
+    def test_a_reissue_whose_prompt_fails_for_another_reason_is_tried_once_per_call(self):
+        self.held_for_reissue()
+        shutil.rmtree(self.run / "prompts")
+        (self.run / "prompts").write_text("not a folder\n", encoding="utf-8")  # task_prompt.py cannot write a prompt
+        lines = self.next("--go", "--no-ship")
+        fails = [ln for ln in lines if ln.startswith("FAIL 01-01 ")]
+        self.assertEqual(len(fails), 1, lines)
+
+    def test_the_report_line_names_the_budget_close_for_done_when_the_run_has_a_record(self):
+        sys.path.insert(0, str(SCRIPTS))
+        import importlib
+        nx = importlib.import_module("next")
+        line = "report run  (finish.md)"
+        self.assertNotIn("budget.py", nx.how(line))
+        self.assertIn("`budget.py close <run> done`", nx.how(line, recorded=True))
 
     def test_a_remote_run_held_for_a_reissue_is_started_once_with_the_work_left_in_place(self):
         self.remote_on()
