@@ -19,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import corecmd, runfolder
+from . import core, corecmd, runfolder
 
 SHARED = Path(__file__).resolve().parents[3] / "_shared" / "budget.py"
 REFRESH_SECS = 30
@@ -114,3 +114,31 @@ class Gate:
     def holding(self):
         """Whether the budget holds starts back now (no new measure)."""
         return phase_of(load(self.run)) != OPEN
+
+
+def _git(repo, *args):
+    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def task_has_work(run, ident):
+    """Whether task `ident` holds work a release would destroy: a `Finished:` line, uncommitted changes in its
+    worktree, or commits on its branch its ticket branch lacks. When git can't tell, True."""
+    run = Path(run)
+    slug = lambda b: b[len("feat/"):] if b.startswith("feat/") else b  # noqa: E731 - as start_task.slug
+    path = runfolder.task_file(run, ident)
+    if runfolder.get(path, "Finished"):
+        return True
+    ticket = runfolder.ticket_file(run, (runfolder.get(path, "Ticket") or ident.split("-")[0]).split(" ")[0])
+    branch = (runfolder.get(ticket, "Branch") or "").strip()
+    repo = core.resolve(runfolder.run_info(run)["Repo"])
+    task_branch = f"task/{slug(branch)}/{ident.split('-')[1]}"
+    wt = run / "worktrees" / ident
+    if wt.is_dir():
+        status = _git(wt, "status", "--porcelain")
+        if status is None or status:
+            return True
+    if _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{task_branch}") is None:
+        return False
+    ahead = _git(repo, "rev-list", "--count", f"refs/heads/{branch}..refs/heads/{task_branch}")
+    return ahead is None or ahead != "0"

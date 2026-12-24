@@ -464,8 +464,8 @@ HOW = {
                         "remote-review` or `remote-exit` line, the next `--go` prepares it here and prints its `agent` "
                         "line"),
     "clean": "`clean.py <run>`", "report": "`status.py <run> --write`, then show `view.py <run> report`",
-    "report-budget": ("`status.py <run> --write`, `budget.py close <run> budget` (`../_shared/budget.py`), then show "
-                      "`view.py <run> report` and `budget.py show <run>` as printed: the run stopped on its budget"),
+    "report-budget": ("`budget.py close <run> budget` (`../_shared/budget.py`), `status.py <run> --write`, then show "
+                      "`view.py <run> report` as printed (it opens with the budget block): the run stopped on its budget"),
     "budget": ("`budget.py start <run> --skill build-epic` (`../_shared/budget.py`, from the repo's folder), with "
                "`--budget <usd>` when it was given; show its line to the human; start nothing until it is done"),
 }
@@ -652,25 +652,8 @@ def refused_by_budget(code, text):
 
 
 def task_has_work(run, ident):
-    """Whether task `ident` holds work a release would destroy: a `Finished:` line, uncommitted changes in its
-    worktree, or commits on its branch its ticket branch lacks. When git can't tell, True."""
-    from start_task import slug
-    path = runfolder.task_file(run, ident)
-    if runfolder.get(path, "Finished"):
-        return True
-    ticket = runfolder.ticket_file(run, (runfolder.get(path, "Ticket") or ident.split("-")[0]).split(" ")[0])
-    branch = (runfolder.get(ticket, "Branch") or "").strip()
-    repo = core.resolve(runfolder.run_info(run)["Repo"])
-    task_branch = f"task/{slug(branch)}/{ident.split('-')[1]}"
-    wt = run / "worktrees" / ident
-    if wt.is_dir():
-        status = git(wt, "status", "--porcelain")
-        if status is None or status:
-            return True
-    if git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{task_branch}") is None:
-        return False
-    ahead = git(repo, "rev-list", "--count", f"refs/heads/{branch}..refs/heads/{task_branch}")
-    return ahead is None or ahead != "0"
+    """Whether task `ident` holds work a release would destroy (`steplib/budget.py`)."""
+    return budget.task_has_work(run, ident)
 
 
 def release_task(run, ident):

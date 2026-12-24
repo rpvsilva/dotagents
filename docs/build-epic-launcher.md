@@ -12,7 +12,7 @@ The build-epic orchestrator is the main Claude Code session. Before its first tu
 ~/.agents/bin/build-epic '#402' --into baseline-402 --parallel 3
 ```
 
-Every argument goes to `/build-epic` unchanged, so it takes what the skill takes. To resume a run, run the same command again: the skill resumes from the run folder. `claude --resume` would bring every tool back.
+Every argument goes to `/build-epic` unchanged, so it takes what the skill takes. To resume a run, run the same command again: the skill resumes from the run folder. A run that stopped on its budget resumes with a higher one: `--budget <more>` after the same epic. `claude --resume` would bring every tool back.
 
 It runs, with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=40` and `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` unless you set your own:
 
