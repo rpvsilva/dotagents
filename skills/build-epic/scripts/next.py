@@ -45,6 +45,24 @@ build at once, in this order:
                        or a ticket waiting on a human or another PR
   clean run / report run   once nothing is left to build or start                        finish.md
 
+A run with a budget (`budget.json` in the run folder, or the `budget_usd` Setting set and no record yet) is held by it,
+from planning to the last review (`steplib/budget.py`):
+
+  budget run          (a budget is set and the run has no record: nothing else prints and nothing starts)  setup.md
+  FAIL run budget ... (the `budget_usd` Setting is wrong: the `settings` message)
+  Budget: ...         (the one warning line, once, when the spend reaches the warning point or the budget)
+  report run budget   (the budget holds something back and nothing is running or left to record)       finish.md
+
+Once the run has warned (phase `winding`), no `plan`, `explore`, `start`, `dispatch`, `review` or `ship review|re-review`
+line is printed or acted on, and no `agent` or `remote` line follows; `finish`, `merge`, `ship open|post|triage|merge`,
+`wait` and `human` go on, and `--returned`, `--reviewed`, `--triaged` and `--wait` still record what comes back. A
+planner or explorer already running shows as a `wait` line. Once the budget is spent (phase `spent` or `stopped`),
+only `finish`, `ship post` and `wait` remain: no merge, no Checks run, no PR opened. A task marked `Held: budget`
+(`task_prompt.py` refused its prompt) gives no `finish`, `merge` or `wait` line while the budget holds. A ticket
+waiting on a human or another ticket does not keep the run open: `--wait` returns at once on `report run budget`. One
+call measures at most once every 30 seconds, and always before a start is printed or made. With no budget, none of
+this applies and no file is written.
+
 The slots are `decisions.md`'s `parallel:` (default 1); every in-progress task without an output holds one. A
 ticket's review state comes from `<run>/logs/PR<n>-review.json` (the last review posted, `commit_id` its head), its
 `Triage:` line and its `-review-fixes` task. `--triaged <TT> fix|none` records the orchestrator's sorting of the
@@ -111,7 +129,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import status  # noqa: E402
-from steplib import ci, core, corecmd, decisions, guard, identity, machine, runfolder, taskwt  # noqa: E402
+from steplib import budget, ci, core, corecmd, decisions, guard, identity, machine, runfolder, taskwt  # noqa: E402
 
 PLAN_CHECK = Path(__file__).resolve().parents[1] / "plan_check.py"
 DONE_LIKE = ("merged", "in-review", "claimed")
@@ -172,8 +190,37 @@ def planning_slots(run, d):
     return machine.parallel(*machine.probe())
 
 
-def setup_action(run, d, slots):
-    """The one setup action still to do, as a list of lines, or [] once the plan is approved."""
+def setup_action(run, d, slots, phase=budget.OPEN):
+    """The one setup action still to do, as a list of lines, or [] once the plan is approved. Once the budget holds
+    (`phase` winding or spent), the planners' and explorers' starts and the setup that only leads to starts are
+    dropped; a planner already running shows as a `wait` line, and a plan the budget keeps from finishing ends in
+    `report run budget`."""
+    lines = plan_action(run, d, slots)
+    if phase == budget.OPEN or not lines:
+        return lines
+    kept = [ln for ln in lines if allowed(ln, phase, setup=True)]
+    if len(kept) == len(lines):
+        return lines
+    for ln in lines:
+        if ln not in kept and ln.startswith("plan "):
+            kept += planner_running(run, ln.split(" ")[1])
+    return kept if kept and not all(idle(ln) for ln in kept) else [REPORT_BUDGET]
+
+
+def planner_running(run, which):
+    """`wait <id> planner` for the planner of a dropped `plan A|B|revise` line when its prompt is written and its
+    output is not (plan.md writes `prompts/<id>.md`; `report_check.py` writes `reports/<id>.json`)."""
+    if which == "revise":
+        found = sorted((run / "prompts").glob("plan-revise-*.md"), key=lambda p: (len(p.stem), p.stem))
+        ids = [found[-1].stem] if found else []
+    else:
+        ids = [f"plan-{which}"]
+    return [f"wait {i} planner  (plan.md)" for i in ids
+            if (run / "prompts" / f"{i}.md").is_file() and not (run / "reports" / f"{i}.json").is_file()]
+
+
+def plan_action(run, d, slots):
+    """`setup_action` before the budget: the one setup action still to do, or []."""
     get = (lambda k: d.get(k)) if d else (lambda k: None)
     if get("approved") == "yes" and (run / "run.md").is_file():
         return []  # a re-plan after approval runs its own plan_check.py (plan.md)
@@ -206,6 +253,21 @@ def setup_action(run, d, slots):
     if get("approved") != "yes":
         return ["approve run  (approve.md)"]
     return []
+
+
+def actions(run, d, slots, gate):
+    """The lines to print and act on: the one budget line while the run has none to start from, else the setup action
+    or the build actions, held by the budget's phase. The spend is measured again before a start is printed."""
+    if gate.pending:
+        kind, text = gate.pending
+        return ["budget run  (setup.md)"] if kind == "start" else [f"FAIL run budget: {text}"]
+    phase = gate.phase()
+    lines = setup_action(run, d, slots, phase) or build_actions(run, d, slots, phase)
+    if any(starting(ln) for ln in lines):
+        fresh = gate.phase(fresh=True)
+        if fresh != phase:
+            lines = setup_action(run, d, slots, fresh) or build_actions(run, d, slots, fresh)
+    return lines
 
 
 def triage(text):
@@ -253,7 +315,39 @@ def ship_action(run, r, tt, repo):
     return f"wait {ident} review-fixes  (ship.md)"
 
 
-def build_actions(run, d, slots):
+REPORT_BUDGET = "report run budget  (finish.md)"
+KEEP = {budget.WINDING: ("finish", "merge", "wait", "human"), budget.SPENT: ("finish", "wait")}
+SETUP_KEEP = {budget.WINDING: ("init", "rules", "wait", "human"), budget.SPENT: ("wait",)}
+# the waits that need no run: on a human, another ticket, or a start the budget holds back
+IDLE = re.compile(r"wait \S+ (human approval|on ticket |review-fixes|fix)")
+# the lines the orchestrator or `--go` answers with a start: the spend is measured before each
+STARTING = ("plan", "explore", "start", "dispatch", "review")
+
+
+def allowed(line, phase, setup=False):
+    """Whether `line` may be printed and acted on while the budget holds (`phase` winding or spent)."""
+    act, _, rest = line.partition(" ")
+    if act == "ship":
+        verb = rest.split(" ")[1:2]
+        return verb == ["post"] or (phase == budget.WINDING and verb in (["open"], ["triage"], ["merge"]))
+    return act in (SETUP_KEEP if setup else KEEP)[phase]
+
+
+def idle(line):
+    return bool(IDLE.match(line))
+
+
+def starting(line):
+    act, _, rest = line.partition(" ")
+    return act in STARTING or (act == "ship" and rest.split(" ")[1:2] in (["review"], ["re-review"]))
+
+
+def held_task(text, phase):
+    """A task `task_prompt.py` marked `Held: budget` while the budget holds."""
+    return phase != budget.OPEN and (runfolder.header(text, "Held") or "").strip() == "budget"
+
+
+def build_actions(run, d, slots, phase=budget.OPEN):
     r = status.Run(run)
     try:
         repo = runfolder.run_info(run)["Repo"]
@@ -261,7 +355,7 @@ def build_actions(run, d, slots):
         repo = None
     order = sorted(r.tickets, key=lambda n: (not n.isdigit(), int(n) if n.isdigit() else 0, n))
     human, finish, review, merge, start, dispatch, ship, wait = [], [], [], [], [], [], [], []
-    busy_writes, held = set(), 0
+    busy_writes, held, skipped = set(), 0, False
     for tt in order:
         for ident, path, text in r.tasks.get(tt, {}).values():
             if r.status(text) != "in-progress":
@@ -292,6 +386,9 @@ def build_actions(run, d, slots):
         stuck = {i for i, _, _ in r.stuck(tt)}
         for ident, path, text in tasks.values():
             if r.status(text) != "in-progress" or ident in stuck:
+                continue
+            if held_task(text, phase):
+                skipped = True
                 continue
             reported, _, fresh = r.why(ident)
             if not runfolder.header(text, "Finished"):
@@ -326,6 +423,11 @@ def build_actions(run, d, slots):
             ship.append(ship_action(run, r, tt, repo))
     lines = human + [s for s in ship if s.startswith("human ")] + finish + review + merge + start + dispatch
     lines += [s for s in ship if not s.startswith("human ")] + wait
+    if phase != budget.OPEN:
+        kept = [ln for ln in lines if allowed(ln, phase)]
+        if (skipped or len(kept) != len(lines)) and all(idle(ln) for ln in kept):
+            return [REPORT_BUDGET]
+        lines = kept
     if not lines:
         states = {r.status(r.tickets[tt][2]) for tt in order}
         left = [tt for tt in order if r.status(r.tickets[tt][2]) not in DONE_LIKE + ("blocked",)]
@@ -362,6 +464,10 @@ HOW = {
                         "remote-review` or `remote-exit` line, the next `--go` prepares it here and prints its `agent` "
                         "line"),
     "clean": "`clean.py <run>`", "report": "`status.py <run> --write`, then show `view.py <run> report`",
+    "report-budget": ("`status.py <run> --write`, `budget.py close <run> budget` (`../_shared/budget.py`), then show "
+                      "`view.py <run> report` and `budget.py show <run>` as printed: the run stopped on its budget"),
+    "budget": ("`budget.py start <run> --skill build-epic` (`../_shared/budget.py`, from the repo's folder), with "
+               "`--budget <usd>` when it was given; show its line to the human; start nothing until it is done"),
 }
 
 
@@ -390,6 +496,8 @@ def how(line, remote=False, held=()):
         return line
     words = head.split(" ")
     key = words[0]
+    if line.startswith("report run budget"):
+        key = "report-budget"
     if key == "ship" and len(words) > 2:
         key = {"review": "ship-review", "merge": "ship-merge"}.get(words[2], words[2])
     text = (remote and HOW.get(f"{key}-remote")) or HOW.get(key)
@@ -428,9 +536,15 @@ def script(name, *args, stdin=None):
     return (lines[-1] if lines else f"FAIL {name} no-output: {p.stderr.strip()[-200:]}"), p.returncode
 
 
+GATE = None  # this call's budget Gate, for the starts made outside `actions` (a reissue after a returned run)
+
+
 def launch(run, ident, remote, *extra):
     """Writes the prompt of task `ident` and returns its launch line, or the FAIL line. A remote one is started here,
-    detached (`start_remote`), when `remote-agent` is installed."""
+    detached (`start_remote`), when `remote-agent` is installed. The spend is measured first (`task_prompt.py` reads
+    the phase it leaves in the record) and a prompt is refused once the budget holds."""
+    if GATE is not None and GATE.run == Path(run):
+        GATE.phase(fresh=True)
     line, rc = script("task_prompt", run, ident, *(["--remote"] if remote else []), *extra)
     if rc or not line.startswith("OK "):
         return line
@@ -457,6 +571,8 @@ def start_remote(run, ident, args, cwd=None):
     to `remote/<id>.out`, stderr to `remote/<id>.log`, and its exit code to `remote/<id>.exit` once it ends; returns
     its `started` line."""
     f = remote_files(run, ident)
+    if budget.load(run) is not None:  # the run's budget counts this run's cost (remote-subagents step 3)
+        args = ["--for-run", str(run), *args]
     f["pid"].parent.mkdir(parents=True, exist_ok=True)
     for k in ("exit", "out"):
         f[k].unlink(missing_ok=True)
@@ -508,14 +624,36 @@ def collect(run, out):
         if (run / "reports" / f"{ident}.json").is_file() and code in ("0", "3"):
             moved |= check_finish(run, ident, True, None, None, out)
             continue
-        tail = [ln for ln in (f["log"].read_text(encoding="utf-8", errors="replace").splitlines()
-                              if f["log"].is_file() else []) if ln.strip()][-3:]
+        text = f["log"].read_text(encoding="utf-8", errors="replace") if f["log"].is_file() else ""
+        if "held: budget" in text:  # refused by the budget: nothing ran, so the task is `ready` again
+            release_task(run, ident)
+            out.append(f"OK {ident} ready held: budget")
+            moved = True
+            continue
+        tail = [ln for ln in text.splitlines() if ln.strip()][-3:]
         out.append(f"FAIL {ident} remote-exit {code}: {' | '.join(tail) or 'no stderr'} log={f['log']}")
     return moved
 
 
-def go(run, remote, out, ship=True):
-    """Does every action needing no decision until nothing moves; appends what it ran and launched to `out`."""
+def release_task(run, ident):
+    """Task `ident` back to `ready`, its worktree and branch removed, as `resume.py` does for a task whose agent never
+    reported."""
+    import types
+
+    from resume import Resume
+    with open(os.devnull, "w", encoding="utf-8") as log:
+        path = runfolder.task_file(run, ident)
+        Resume(types.SimpleNamespace(run_dir=run, log=log, note=lambda _: None)).drop_worktree(path)
+        runfolder.set_header(path, "Status", "ready")
+
+
+def go(run, remote, out, ship=True, gate=None):
+    """Does every action needing no decision until nothing moves; appends what it ran and launched to `out`. A run
+    with no budget record yet does nothing; one the budget holds does only what `actions` leaves."""
+    global GATE
+    gate = GATE = gate or budget.Gate(run)
+    if gate.pending:
+        return
     launched = False
     held = None
     tried = set()  # review lines prepared in this call: a failed preparation is printed once, not retried
@@ -525,7 +663,7 @@ def go(run, remote, out, ship=True):
             return
         slots = int(d.get("parallel") or 1)
         moved = collect(run, out)
-        lines = build_actions(run, d, slots)
+        lines = actions(run, d, slots, gate)
         launches = []
         for line in lines:
             act, _, rest = line.partition(" ")
@@ -538,6 +676,8 @@ def go(run, remote, out, ship=True):
                 res, rc = script("finish_task", run, ident)
                 out.append(res)
                 moved |= rc == 0
+            elif starting(line) and gate.holding():  # belt and braces: `actions` left no such line
+                continue
             elif ship and act == "ship" and rest.split(" ")[1:2] in (["open"], ["merge"]):
                 if rest.split(" ")[1] == "merge":
                     held = unguarded(run, d) if held is None else held
@@ -624,24 +764,25 @@ def check_finish(run, ident, remote, title, message, out):
     return rc == 0
 
 
-def returned(run, ident, remote, title, message, out, ship=True):
+def returned(run, ident, remote, title, message, out, ship=True, gate=None):
     """`--returned`: the checks and finish after a task's agent returned, then `go`; `remote` is where the task
     ran."""
     for k in ("pid", "exit", "out"):  # a detached run the orchestrator collected itself
         remote_files(run, ident)[k].unlink(missing_ok=True)
     if check_finish(run, ident, remote, title, message, out):
-        go(run, run_remote(run, []), out, ship)
+        go(run, run_remote(run, []), out, ship, gate)
 
 
-def wait(run, remote, out, ship=True, timeout=WAIT_SECS):
+def wait(run, remote, out, ship=True, timeout=WAIT_SECS, gate=None):
     """`--wait`: `go`, then, while every action left is a `wait` and a detached remote run is in flight, polls until
     one ends and does `go` again (which collects it), for up to `timeout` seconds."""
     deadline = time.monotonic() + timeout
+    gate = gate or budget.Gate(run)
     while True:
-        go(run, remote, out, ship)
+        go(run, remote, out, ship, gate)
         d = decisions.load(run)
         slots = int(d.get("parallel") or 1) if d else 1
-        left = setup_action(run, d, slots) or build_actions(run, d, slots)
+        left = actions(run, d, slots, gate)
         if any(ln.startswith("FAIL ") for ln in out) or not all(ln.startswith("wait ") for ln in left):
             return
         flying = in_flight(run)
@@ -868,7 +1009,7 @@ def ended(run, ident):
         return True
 
 
-def reviewed(run, tt, path, base, note, remote, out, ship=True):
+def reviewed(run, tt, path, base, note, remote, out, ship=True, gate=None):
     """`--reviewed`: posts a ticket review and renders it for the triage, then `go`."""
     text = runfolder.ticket_file(run, tt).read_text(encoding="utf-8")
     pr = ci.pr_number(runfolder.header(text, "PR"))
@@ -894,7 +1035,7 @@ def reviewed(run, tt, path, base, note, remote, out, ship=True):
     view = subprocess.run([sys.executable, "-I", str(SCRIPTS.parents[1] / "_shared" / "protocol" / "render.py"), role,
                            str(path)], capture_output=True, text=True)
     out.extend(line for line in view.stdout.splitlines())
-    go(run, remote, out, ship)
+    go(run, remote, out, ship, gate)
 
 
 def main(argv):
@@ -915,35 +1056,38 @@ def main(argv):
         ship = "--no-ship" not in flags
         title = flags[flags.index("--title") + 1] if "--title" in flags[:-1] else None
         out = []
+        global GATE
+        gate = GATE = budget.Gate(run)
         if flags[0] == "--returned" and len(flags) > 1 and not flags[1].startswith("--"):
             here = "--local" in flags or ("--remote" not in flags and not ran_remote(run, flags[1]))
-            returned(run, flags[1], not here, title, sys.stdin.read() if here else None, out, ship)
+            returned(run, flags[1], not here, title, sys.stdin.read() if here else None, out, ship, gate)
         elif flags[0] == "--reviewed" and len(flags) > 2:
             opt = {k: flags[flags.index(k) + 1] for k in ("--base", "--note") if k in flags[:-1]}
-            reviewed(run, flags[1], flags[2], opt.get("--base"), opt.get("--note"), remote, out, ship)
+            reviewed(run, flags[1], flags[2], opt.get("--base"), opt.get("--note"), remote, out, ship, gate)
         elif flags[0] == "--go":
-            go(run, remote, out, ship)
+            go(run, remote, out, ship, gate)
         elif flags[0] == "--wait":
-            wait(run, remote, out, ship)
+            wait(run, remote, out, ship, gate=gate)
         else:
             print("FAIL run usage: next.py <run> --returned <TT-NN> [--title <subject>] | --wait")
             return 2
         d = decisions.load(run)
         slots = int(d.get("parallel") or 1) if d else 1
-        left = setup_action(run, d, slots) or build_actions(run, d, slots)
+        left = actions(run, d, slots, gate)
         launched = {ln.split(" ")[1] for ln in out if ln.startswith(("agent ", "remote "))}
         left = [ln for ln in left if not (ln.startswith("wait ") and ln.split(" ")[1] in launched)]
         held = unguarded(run, d) if any(ln.startswith("ship ") for ln in left) else []
-        print("\n".join(out + [how(line, run_remote(run, []), held) for line in left]))
+        print("\n".join(gate.notes + out + [how(line, run_remote(run, []), held) for line in left]))
         return 0
     if len(flags) != 0:
         print("FAIL run usage: next.py <run> [--go | --wait | --returned <TT-NN> ... | --triaged <TT> fix|none]")
         return 2
     d = decisions.load(run)
     slots = int(d.get("parallel") or 1) if d else 1
-    lines = setup_action(run, d, slots) or build_actions(run, d, slots)
+    gate = budget.Gate(run)
+    lines = actions(run, d, slots, gate)
     held = unguarded(run, d) if any(ln.startswith("ship ") for ln in lines) else []
-    print("\n".join(how(line, run_remote(run, []), held) for line in lines))
+    print("\n".join(gate.notes + [how(line, run_remote(run, []), held) for line in lines]))
     return 0
 
 
