@@ -4,16 +4,16 @@
 # package picks its native binary in a postinstall script, which npm runs by default).
 # It holds no credentials and no one's setup: a run sends its tokens through stdin and installs its own setup when it
 # execs in. Built and published by .github/workflows/runner-image.yml; Renovate (renovate.json) bumps the pins below.
-FROM node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.346
+ARG CLAUDE_CODE_VERSION=2.1.357
 # renovate: datasource=npm depName=@openai/codex
-ARG CODEX_VERSION=0.177.3
+ARG CODEX_VERSION=0.180.0
 # renovate: datasource=npm depName=@opencode/cli
-ARG OPENCODE_VERSION=2.5.1
+ARG OPENCODE_VERSION=2.6.7
 # renovate: datasource=npm depName=@earendil-works/pi-coding-agent
-ARG PI_VERSION=1.10.0
+ARG PI_VERSION=1.11.0
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git jq python3 python3-pip python3-venv tini \
